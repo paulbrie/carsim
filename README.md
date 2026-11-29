@@ -235,6 +235,30 @@ earth keep their ruts instead. The last ~12,000 pieces stay (the oldest go first
 ground changes. In a race the other players' cars leave them too: each car's state carries its four
 wheels' marks (`sk`, 4 bits a wheel), relayed by the server.
 
+## Tire smoke, dust and thrown ground
+
+What the wheels raise (#367, `scripts/patches/smoke.py`, the code in `smoke-block.js`), four kinds of particle:
+
+- **Smoke** off a tire that slides on asphalt or a bridge's deck, from the same sliding speed as the skid marks: it
+  starts 1 m/s past the creep of a gripping tire and is thickest 7 m/s further, more under a loaded wheel. The tread
+  heats in about a third of a second and cools in a second, so a burnout's smoke builds up and hangs on after. It is
+  thrown back off a spinning wheel (some of it carried up round the tire), left behind by a locked or drifting one,
+  rises while it is hot and spreads with the root of its age, 1.5 to 5 s.
+- **Dust** on sand and earth (a little on the road), by the speed and the slip, less on packed ground and from a light wheel.
+- **Thrown ground**: the way the tread moves over the ground. A wheel that spins throws it back and up, 11° to 57° up at
+  0.3 to 0.6 of the tread's speed on top of the car's own; a locked one pushes it ahead; a slide sends a sheet of it
+  sideways. Sand flies as grains, earth (cohesive) as clods that hop once where they land; a landing may raise a puff.
+- **Spray**: the coarse cloud of that sheet, which flies with it and falls back within a second.
+
+Every car raises them: ours, the autopilot's rival, the bots (by their speed, and their slide when knocked), the other
+players in a race (from their state as it is: speed, the driven wheels' turning, and their skid marks for the smoke:
+nothing more is sent), and ours again in a replay, at the replay's speed (paused, they stand still).
+
+They are drawn as one mesh of quads facing the camera, sorted far to near each frame: puffs of noise that break up as they
+age, lit by the weather's sun and sky (orange at sunset, dull under rain), brighter where they are thin against the sun,
+fading into the ground under them and away right at the lens. Each keeps the colour of the ground its wheel was on.
+Up to 8,000 at once; the oldest go first. They are a picture only: no grip, no lap and no training depends on them.
+
 ## Pause
 
 **P**, or **Pause** in the rail, stops the physics: the car, the lap's
@@ -837,7 +861,7 @@ browser ─ /race/[room] (React) ──postMessage── iframe /sim/index.html?
   `public/sim/index.html`, `public/sim/engine.js` and `public/sim/models/*.glb.gz`, with three.js
   0.160 served from `public/sim/vendor` instead of a CDN. Its multiplayer hooks are in one block
   (`MULTIPLAYER` in `engine.js`); `scripts/patches/` re-applies them to a new drop of the sim:
-  `node scripts/extract-engine.mjs new.html /tmp/x && python3 scripts/patches/mp-hooks.py /tmp/x/engine.js scripts/patches/mp-block.js && python3 scripts/patches/track-shape.py /tmp/x && python3 scripts/patches/gates.py /tmp/x && python3 scripts/patches/cameras.py /tmp/x && python3 scripts/patches/maps.py /tmp/x && python3 scripts/patches/road-level.py /tmp/x && python3 scripts/patches/damage.py /tmp/x && python3 scripts/patches/freelook.py /tmp/x && python3 scripts/patches/glass.py /tmp/x && python3 scripts/patches/weather.py /tmp/x && python3 scripts/patches/cars.py /tmp/x && python3 scripts/patches/even.py /tmp/x && python3 scripts/patches/bridges.py /tmp/x && python3 scripts/patches/grade.py /tmp/x && python3 scripts/patches/skids.py /tmp/x && python3 scripts/patches/grounds.py /tmp/x && python3 scripts/patches/autopilot.py /tmp/x && python3 scripts/patches/pause.py /tmp/x && python3 scripts/patches/circuits.py /tmp/x && python3 scripts/patches/contacts.py /tmp/x && python3 scripts/patches/bridge.py /tmp/x && python3 scripts/patches/lab-stops.py /tmp/x && python3 scripts/patches/tires.py /tmp/x && python3 scripts/patches/live.py /tmp/x && python3 scripts/patches/tracks.py /tmp/x && python3 scripts/patches/setup.py /tmp/x && python3 scripts/patches/net-laps.py /tmp/x && python3 scripts/patches/preview.py /tmp/x && python3 scripts/patches/keep.py /tmp/x && python3 scripts/patches/follow.py /tmp/x && python3 scripts/patches/sound.py /tmp/x && python3 scripts/patches/watch.py /tmp/x && python3 scripts/patches/net-save.py /tmp/x && python3 scripts/patches/hud.py /tmp/x && python3 scripts/patches/sees.py /tmp/x` (ui.py, which only adds to index.html, before live.py).
+  `node scripts/extract-engine.mjs new.html /tmp/x && python3 scripts/patches/mp-hooks.py /tmp/x/engine.js scripts/patches/mp-block.js && python3 scripts/patches/track-shape.py /tmp/x && python3 scripts/patches/gates.py /tmp/x && python3 scripts/patches/cameras.py /tmp/x && python3 scripts/patches/maps.py /tmp/x && python3 scripts/patches/road-level.py /tmp/x && python3 scripts/patches/damage.py /tmp/x && python3 scripts/patches/freelook.py /tmp/x && python3 scripts/patches/glass.py /tmp/x && python3 scripts/patches/weather.py /tmp/x && python3 scripts/patches/cars.py /tmp/x && python3 scripts/patches/even.py /tmp/x && python3 scripts/patches/bridges.py /tmp/x && python3 scripts/patches/grade.py /tmp/x && python3 scripts/patches/skids.py /tmp/x && python3 scripts/patches/grounds.py /tmp/x && python3 scripts/patches/autopilot.py /tmp/x && python3 scripts/patches/pause.py /tmp/x && python3 scripts/patches/circuits.py /tmp/x && python3 scripts/patches/contacts.py /tmp/x && python3 scripts/patches/bridge.py /tmp/x && python3 scripts/patches/lab-stops.py /tmp/x && python3 scripts/patches/tires.py /tmp/x && python3 scripts/patches/live.py /tmp/x && python3 scripts/patches/tracks.py /tmp/x && python3 scripts/patches/setup.py /tmp/x && python3 scripts/patches/net-laps.py /tmp/x && python3 scripts/patches/preview.py /tmp/x && python3 scripts/patches/keep.py /tmp/x && python3 scripts/patches/follow.py /tmp/x && python3 scripts/patches/sound.py /tmp/x && python3 scripts/patches/watch.py /tmp/x && python3 scripts/patches/net-save.py /tmp/x && python3 scripts/patches/hud.py /tmp/x && python3 scripts/patches/sees.py /tmp/x && python3 scripts/patches/smoke.py /tmp/x` (ui.py, which only adds to index.html, before live.py).
   Gates are 6 m tall (banner foot ~5 m) and fade to 25% when the camera comes within 6–15 m of one.
   The detailed models' driver's-seat camera sits 0.3 m ahead of (and 5 cm above) the driver's eyes.
   Eight of the detailed cars, the **Jaguar XJR** (X308), the **Mercedes-AMG SL 63**, the

@@ -525,6 +525,25 @@ function mpPeerSkids(pe, sk) {
   });
 }
 
+// what their wheels raise (#367, wheelFx): dust by their speed, the ground thrown by their driven wheels' spin (their
+// state has the rear wheels' turning: `w`), and on asphalt the smoke of the slide their skid marks tell
+function mpPeerFx(pe, S, dt) {
+  if (camera.position.distanceToSquared(pe.pos) > FX_FAR2) return;
+  const V = pe.V, F = FX, tRest = V.REST - V.mass * 9.81 / 4 / V.K, sk = S.sk || 0;
+  F.vx = pe.vx; F.vy = 0; F.vz = pe.vz; F.k = 0.7; F.R = V.R; F.rest = F.load = V.mass * 9.81 / 4;
+  V.wheels.forEach((W, i) => {
+    mpSk.set(W.hp.x, W.hp.y - tRest, W.hp.z).applyQuaternion(pe.q).add(pe.pos);
+    const y = surfaceAt(mpSk.x, mpSk.z, mpSk.y), deck = surfDeck; if (mpSk.y - V.R - y > 0.35) return;   // (in the air)
+    const st = W.front ? pe.steer : 0; mpSkF.set(Math.sin(st), 0, Math.cos(st)).applyQuaternion(pe.q);
+    const fl = Math.hypot(mpSkF.x, mpSkF.z) || 1, kc = cellIndex(mpSk.x, mpSk.z), a = i < 4 ? (Math.floor(sk / 16 ** i) % 16) / 15 : 0;
+    F.x = mpSk.x; F.y = y; F.z = mpSk.z; F.fx = mpSkF.x / fl; F.fz = mpSkF.z / fl;
+    F.surf = deck ? SURFACES.asphalt : surfAtCell(kc); F.deck = deck; F.hard = deck || !!F.surf.rigid; F.loose = deck ? 0.4 : 1 - 0.6 * C[kc];
+    F.wr = V.awd || !W.front ? (S.w || 0) * V.R : F.vx * F.fx + F.vz * F.fz;                               // (the others roll)
+    F.slide = F.hard ? (a ? 0.5 + 5.5 * clamp((a * 0.85 - 0.2) / 0.6, 0, 1) + 30 * Math.max(0, a - 0.9) : 0) : -1;   // (the marks' darkness back to a sliding speed; the darkest: more)
+    wheelFx(fxSt(W), dt);
+  });
+}
+
 const mpQa = new THREE.Quaternion(), mpQb = new THREE.Quaternion(), mpV = new THREE.Vector3();
 // where another car is between two of its states A and C (f: 0 to 1, a little more: carried on), on a curve through
 // them and their neighbours P and D (Catmull-Rom on the states' times) that keeps its speed from one to the next, not
@@ -600,7 +619,7 @@ function mpFrame(dt) {
       if (W.spinner) W.spinner.rotation.x = pe.spin;
     }
     if (pe.label) pe.label.position.set(pe.pos.x, pe.pos.y + 2.4, pe.pos.z);
-    mpPeerSkids(pe, (f < 0.5 ? A : C).sk);
+    mpPeerSkids(pe, (f < 0.5 ? A : C).sk); mpPeerFx(pe, f < 0.5 ? A : C, dt);
   }
   flushSkids();
   // ours, to the others

@@ -27,9 +27,10 @@ See README.md for the layout. Notes:
   the read-out top left (the tires' slip and sinking, the car as set; the dial has the speed, the revs and the gear, #350) `hud.py`,
   what the network sees drawn on the track while it drives a duel (#360: `seeFrame`, from `aiObserve`'s state: an input that is a place
   or a direction in the world gets its mark there, `AI.look`, `AI.rayEnds`, `aiLine`, `aiPace`) `sees.py`,
+  tire smoke, dust and the ground the wheels throw (#367: every car's, `wheelFx`; the code itself is `smoke-block.js`) `smoke.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes
@@ -212,6 +213,16 @@ See README.md for the layout. Notes:
   their speed and turn, `MP.lag` more for the trip), not where they were: anything that wants their last reported
   state reads `pe.buf`. Its states' `t` are on the other's clock (#345, the `ts` of `s`, the snap's 13th field), not ours:
   `pe.off` (ours minus theirs) converts, and `pe.rx` is when the last one came in.
+- Tire smoke, dust and thrown ground (#367, `scripts/patches/smoke.py` + `smoke-block.js`): whatever a wheel raises goes
+  through `wheelFx(fxSt(W), dt)` with `FX` filled in (where it touches, its heading, its speed over the ground, its tread's
+  `wr`, its load, the ground under it): ours and the rival's (`emitFromWheels`), the bots' (`emitOthers`), the other players'
+  (`mpPeerFx`, mp-block.js: from `v`, `w` and `sk` of their state), ours in a replay (`replayFx`: the tape's wheel rows end
+  with the load and the ground's packing, after `camber`). A new kind of car on screen fills `FX` too, not `emit` by hand.
+  Smoke comes from `W.slide` (the skid marks' measure) on asphalt and decks: change one's threshold, look at the other.
+  A particle has its own colour (`emit(kind, …, r, g, b)`: no uniform to set when the ground changes) and is only drawn
+  through `drawParticles` (each frame, after the camera: sorted far to near, the light taken from `sun` and `hemi` as the
+  weather set them): a new weather needs nothing there. The particles are a picture only: nothing in the physics, the
+  autopilot's tries or a race may read them, and they may use `Math.random`.
 - Car damage is deterministic on purpose: a hit `[cx, cy, cz, dx, dy, dz, vn, kind]` gives the same dents on
   every copy of a car, which is how the other players see ours. Keep `dentBody` / `contactOn` /
   `shedParts` free of `Math.random` (flying debris's velocity may be random: it is not replayed).

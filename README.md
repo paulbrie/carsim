@@ -290,6 +290,14 @@ set (`RS 6 · AWD 40/60 · 29 psi · TC/ABS`, `TC/ABS off` in yellow), then the 
 on ground a tire sinks into: not on asphalt) and the frames a second. Built once and then only updated (`hudBuild`,
 `updateHud`: `scripts/patches/hud.py`; its look in `public/sim/ui.css`).
 
+Nothing in it moves but the digits (#368): each figure sits in a field as wide as its widest (`slip   4%`,
+`slip 100%`), and the panel is as wide as its longest line so far for the car, so it no longer grows and shrinks as
+the sinkage comes and goes off the tarmac. The same for the distance under the gate's arrow (`  8 m to CP3`), and for
+what a network sees in a duel (`scripts/patches/sees.py`): every value there has a field of one width, the car's
+label is a table (names, numbers ending where their units begin) that stays where it is while the car only trembles
+or the camera sways (it follows once the car is 24 px off sideways, 16 px up or down), and a label on the track
+that makes room for another glides there, by as much as they overlap, instead of jumping a line.
+
 ## All-wheel drive's torque split
 
 A car with permanent all-wheel drive shares the engine's drive between its axles as a centre differential

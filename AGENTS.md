@@ -268,6 +268,12 @@ See README.md for the layout. Notes:
 - The read-out top left (#350, `hud.py`) is built once (`hudBuild`) and then only updated: the tires' picture by
   style, the two lines when their text changes. Its markup needs `public/sim/ui.css` (`body #hud …`). The speed, the
   revs and the gear are the dial's (`drawGauge`): don't put them back there.
+- Cards over the drive keep their size (#368): a figure that changes while driving goes in a field as wide as its widest
+  (`padStart` in a monospace font, `white-space: pre`), never straight into a centred or shrink-to-fit box: the read-out's
+  lines (`updateHud`, which also keeps the panel as wide as its longest line so far), the gate's distance (`#dist`), and
+  what the network sees in a duel (`sees.py`: a value through `shown` / `txt`, a label through `seeLab` with a key of its
+  own, which keeps its element, measures it only when its text changes length, and glides it where it makes room for
+  another: don't place a label by hand or estimate its width from its characters).
 - The sound (#343): mute through `setMuted(on)` (`sound.py`), not by writing `muted`; M is handled first in the sim's key
   handler, before the editor's and the replay's returns: a key that must work everywhere goes there. Keys pressed in a
   page around the sim (the race room's panel) don't reach its frame: pass on the ones that matter (`SimHandle.mute`).

@@ -4,7 +4,9 @@
 #     outer side for how deep it sinks, a dashed outline while it is in the air;
 #   - two lines beside them: the car as set (its name, the drive, the pressure, the aids), then the largest slip, the
 #     deepest sinking (only on ground a tire sinks into) and the frames a second;
-#   - built once and then only updated (it was written whole ten times a second); its look is in public/sim/ui.css.
+#   - built once and then only updated (it was written whole ten times a second); its look is in public/sim/ui.css;
+#   - nothing in it moves but the digits (#368): each figure in a field of its widest, the panel as wide as its longest line
+#     so far (it grew and shrank as the sinkage came and went); the same for the distance to the next gate under the timer.
 # Applies to public/sim/engine.js after the other patches (last in the chain):
 #   python3 scripts/patches/hud.py <dir with engine.js>
 import sys, os
@@ -47,18 +49,29 @@ rep("""'2WD rear' : 'RWD')} · tires ${P.psi} psi${VEH.aids ? ` · TC/ABS ${car.
     <table><tr><td></td><td>sinkage</td><td></td><td>slip</td><td></td></tr>${rows}</table>`;
 }
 """, """'2WD rear' : 'RWD')} · ${P.psi} psi${VEH.aids ? car.aids ? ' · TC/ABS' : ' · <span class="off">TC/ABS off</span>' : ''}`;
-  const b = `<span class="s">slip</span> ${String(Math.round(slipMax * 100)).padStart(2)}%${soft ? ` · <span class="k">sinks</span> ${sinkMax.toFixed(1)} cm` : ''} · ${fps.toFixed(0)} fps`;
+  // (#368) nothing but the digits moves: the slip, the sinkage and the frames in fields of their widest, and the panel as wide
+  // as its longest line so far for this car (in characters: the font has one width)
+  if (fps >= 99.5) HUD.f3 = true;
+  const b = `<span class="s">slip</span> ${String(Math.round(slipMax * 100)).padStart(3)}%${soft ? ` · <span class="k">sinks</span> ${sinkMax.toFixed(1).padStart(4)} cm` : ''} · ${fps.toFixed(0).padStart(HUD.f3 ? 3 : 2)} fps`;
+  if (a === HUD.sa && b === HUD.sb) return;
   if (a !== HUD.sa) HUD.a.innerHTML = HUD.sa = a;
   if (b !== HUD.sb) HUD.b.innerHTML = HUD.sb = b;
+  if (HUD.veh !== VEH) { HUD.veh = VEH; HUD.n = 0; }
+  const n = Math.max(a.replace(/<[^>]+>/g, '').length, b.replace(/<[^>]+>/g, '').length);
+  if (n > HUD.n) HUD.a.parentNode.style.minWidth = (HUD.n = n) + 'ch';
 }
 """)
 rep("""function updateHud(dt) {
-""", """const HUD = { w: null, a: null, b: null, sa: '', sb: '', soft: false };
+""", """const HUD = { w: null, a: null, b: null, sa: '', sb: '', soft: false, n: 0, veh: null, f3: false };
 function hudBuild() {
   hud.innerHTML = `<div class="hw">${car.wheels.map(() => '<i><b></b><u></u></i>').join('')}</div><div class="ht"><div></div><div></div></div>`;
   HUD.w = [...hud.querySelectorAll('.hw i')].map(el => ({ el, slip: el.firstChild, sink: el.lastChild, cls: '', hs: -1, hk: -1 }));
-  [HUD.a, HUD.b] = hud.querySelectorAll('.ht div'); HUD.sa = HUD.sb = '';
+  [HUD.a, HUD.b] = hud.querySelectorAll('.ht div'); HUD.sa = HUD.sb = ''; HUD.n = 0;
 }
 function updateHud(dt) {
 """)
+# (#368) the distance to the next gate, under the timer: in a field of three figures, so the card under the arrow keeps its
+# width as the gate comes (ui.css keeps the spaces: body #dist)
+rep("""  document.getElementById('dist').textContent = `${Math.hypot(dx, dz).toFixed(0)} m to ${lap.next === 0 ? 'finish' : 'CP' + lap.next}`;""",
+    """  document.getElementById('dist').textContent = `${Math.hypot(dx, dz).toFixed(0).padStart(3)} m to ${lap.next === 0 ? 'finish' : 'CP' + lap.next}`;""")
 open(ep, 'w', encoding='utf-8').write(s)

@@ -2157,11 +2157,11 @@ function drawGauge(dt) {
   g.beginPath(); g.roundRect(-36, 112, 72, 72, 12); g.fillStyle = hot ? '#e0352b' : 'rgba(255,255,255,.1)'; g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.3)'; g.stroke();
   g.fillStyle = '#fff'; g.font = '700 52px system-ui, sans-serif'; g.fillText(gear, 0, 151);
 }
-const HUD = { w: null, a: null, b: null, sa: '', sb: '', soft: false };
+const HUD = { w: null, a: null, b: null, sa: '', sb: '', soft: false, n: 0, veh: null, f3: false };
 function hudBuild() {
   hud.innerHTML = `<div class="hw">${car.wheels.map(() => '<i><b></b><u></u></i>').join('')}</div><div class="ht"><div></div><div></div></div>`;
   HUD.w = [...hud.querySelectorAll('.hw i')].map(el => ({ el, slip: el.firstChild, sink: el.lastChild, cls: '', hs: -1, hk: -1 }));
-  [HUD.a, HUD.b] = hud.querySelectorAll('.ht div'); HUD.sa = HUD.sb = '';
+  [HUD.a, HUD.b] = hud.querySelectorAll('.ht div'); HUD.sa = HUD.sb = ''; HUD.n = 0;
 }
 function updateHud(dt) {
   drawGauge(dt);
@@ -2184,9 +2184,16 @@ function updateHud(dt) {
   });
   if (touch) HUD.soft = soft; else soft = HUD.soft;                    // (in the air: as where it last stood)
   const a = `<b>${VEH.short}</b> · ${car.awd ? (VEH === BUGGY ? '4WD' : 'AWD') + (car.split !== 0.5 ? ` ${Math.round(car.split * 100)}/${Math.round((1 - car.split) * 100)}` : '') : (VEH === BUGGY ? '2WD rear' : 'RWD')} · ${P.psi} psi${VEH.aids ? car.aids ? ' · TC/ABS' : ' · <span class="off">TC/ABS off</span>' : ''}`;
-  const b = `<span class="s">slip</span> ${String(Math.round(slipMax * 100)).padStart(2)}%${soft ? ` · <span class="k">sinks</span> ${sinkMax.toFixed(1)} cm` : ''} · ${fps.toFixed(0)} fps`;
+  // (#368) nothing but the digits moves: the slip, the sinkage and the frames in fields of their widest, and the panel as wide
+  // as its longest line so far for this car (in characters: the font has one width)
+  if (fps >= 99.5) HUD.f3 = true;
+  const b = `<span class="s">slip</span> ${String(Math.round(slipMax * 100)).padStart(3)}%${soft ? ` · <span class="k">sinks</span> ${sinkMax.toFixed(1).padStart(4)} cm` : ''} · ${fps.toFixed(0).padStart(HUD.f3 ? 3 : 2)} fps`;
+  if (a === HUD.sa && b === HUD.sb) return;
   if (a !== HUD.sa) HUD.a.innerHTML = HUD.sa = a;
   if (b !== HUD.sb) HUD.b.innerHTML = HUD.sb = b;
+  if (HUD.veh !== VEH) { HUD.veh = VEH; HUD.n = 0; }
+  const n = Math.max(a.replace(/<[^>]+>/g, '').length, b.replace(/<[^>]+>/g, '').length);
+  if (n > HUD.n) HUD.a.parentNode.style.minWidth = (HUD.n = n) + 'ch';
 }
 
 /* =====================================================================
@@ -2993,7 +3000,7 @@ function updateLapHud(dt) {
   const g = TRACK.gates[lap.next], dx = g.p.x - car.pos.x, dz = g.p.z - car.pos.z;
   const ang = Math.atan2(dx, dz) - Math.atan2(fwd.x, fwd.z);
   arrowEl.style.transform = `rotate(${-ang}rad)`;
-  document.getElementById('dist').textContent = `${Math.hypot(dx, dz).toFixed(0)} m to ${lap.next === 0 ? 'finish' : 'CP' + lap.next}`;
+  document.getElementById('dist').textContent = `${Math.hypot(dx, dz).toFixed(0).padStart(3)} m to ${lap.next === 0 ? 'finish' : 'CP' + lap.next}`;
   const c = mapCtx; c.clearRect(0, 0, mapCv.width, mapCv.height);
   c.lineWidth = 6; c.strokeStyle = 'rgba(255,230,190,.55)'; c.lineJoin = 'round'; c.beginPath();
   TRACK.pts.forEach((p, i) => { const [x, y] = mapXY(p.x, p.z); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.closePath(); c.stroke();
@@ -7798,7 +7805,7 @@ const aiRayLines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribut
 aiRayLines.renderOrder = 20; aiRayLines.visible = false; aiRayLines.frustumCulled = false; scene.add(aiRayLines);
 let aiVizT = 0;
 // ---------- what it sees, on the track (#360): watching a duel, each input drawn where it is, with its value ----------
-const SEE = { on: true, el: null, labs: [], used: 0, boxes: [] }, SEE_RIB = 160, SEE_SEG = 96;
+const SEE = { on: true, el: null, labs: new Map(), boxes: [], wd: [], wn: [], names: null, card: null, t: 0, k: 1 }, SEE_RIB = 160, SEE_SEG = 96;
 const SEE_POS = 0xff8a3d, SEE_NEG = 0x4aa8ff, SEE_LINE = 0x5fe0ff, SEE_INK = 0xe8eef2;
 const seeRib = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: SEE_LINE, transparent: true, opacity: 0.45, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
 { const ix = []; for (let i = 0; i < SEE_RIB - 1; i++) ix.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
@@ -7811,26 +7818,57 @@ seeSegs.renderOrder = 21; seeSegs.visible = false; seeSegs.frustumCulled = false
 const seeV = new THREE.Vector3(), seeC = new THREE.Color();
 function seeHide() {
   seeRib.visible = seeSegs.visible = false;
-  if (SEE.el && SEE.el.style.display !== 'none') SEE.el.style.display = 'none';
+  if (SEE.el && SEE.el.style.display !== 'none') { SEE.el.style.display = 'none'; SEE.card = null; for (const e of SEE.labs.values()) e.live = false; }
 }
-// a label at a point of the world (null: behind the camera), kept off the ones before it; col: its mark's colour
-function seeLab(x, y, z, html, col, side = false) {
+// a label at a point of the world (nothing: behind the camera, or far off the view), kept off the ones before it; key: which
+// one it is (it keeps its element and its place from frame to frame); col: its mark's colour. Nothing in it jumps (#368):
+// it is measured when its text changes length (seeFrame gives every value a field of one width, so that is seldom), and
+// where it makes room for another it glides
+function seeLab(key, x, y, z, html, col, side = false) {
   seeV.set(x, y, z).project(camera); if (seeV.z > 1 || Math.abs(seeV.x) > 1.2 || Math.abs(seeV.y) > 1.2) return;
-  const r = SEE.rect, rows = html.split('<br>'), w = Math.min(260, 14 + 6.6 * Math.max(...rows.map(t => t.replace(/<[^>]+>/g, '').length))), h = 4 + 15 * rows.length;
-  let px = (seeV.x + 1) / 2 * r.width, py = (1 - seeV.y) / 2 * r.height - 8;
-  if (side) { px -= 70 + w / 2; py += h / 2; }                         // (beside the car: left of it, centred on it)
-  for (let t = 0; t < 6; t++) {                                         // (over another: moved up, a line at a time)
-    const hit = SEE.boxes.find(b => Math.abs(b.x - px) < (b.w + w) / 2 + 4 && b.y - b.h < py && py - h < b.y);
-    if (!hit) break; py = hit.y - hit.h - 2;
+  let e = SEE.labs.get(key);
+  if (!e) { e = { el: document.createElement('div'), h: '', c: '', tf: '', n: -1, w: 0, hh: 0, dy: 0, dir: 0, live: false, used: false }; e.el.className = 'seeLab'; e.el.style.display = 'none'; SEE.el.appendChild(e.el); SEE.labs.set(key, e); }
+  e.used = true;
+  if (e.h !== html) {
+    e.el.innerHTML = e.h = html;
+    const n = html.replace(/<[^>]+>/g, '').length + 1000 * html.split('<br>').length;
+    if (n !== e.n) { e.n = n; e.el.style.display = ''; e.w = e.el.offsetWidth; e.hh = e.el.offsetHeight; if (!e.live) e.el.style.display = 'none'; }
   }
-  SEE.boxes.push({ x: px, y: py, w, h });
-  let e = SEE.labs[SEE.used];
-  if (!e) { e = document.createElement('div'); e.className = 'seeLab'; SEE.el.appendChild(e); SEE.labs.push(e); e._h = ''; }
-  SEE.used++;
-  if (e._h !== html) e.innerHTML = e._h = html;
+  const r = SEE.rect, w = e.w, h = e.hh;
+  let px = (seeV.x + 1) / 2 * r.width, py = (1 - seeV.y) / 2 * r.height - 8, at = py;   // (its middle, its bottom edge; at: where it is drawn)
+  if (side) {
+    // the car's own: left of the car and level with it, and still while the car stays within a few pixels of where the label
+    // has it (the car trembles on its springs, the camera sways); pushed along past that, and kept inside the view
+    const c = SEE.card;
+    if (!c || !e.live || Math.abs(c.x - px) > 160 || Math.abs(c.y - py) > 120) SEE.card = { x: px, y: py };
+    else { c.x = clamp(c.x, px - 24, px + 24); c.y = clamp(c.y, py - 16, py + 16); }
+    px = clamp(SEE.card.x - 78 - w / 2, 8 + w / 2, Math.max(8 + w / 2, r.width - 8 - w / 2));
+    at = py = clamp(SEE.card.y + h / 2, 8 + h, Math.max(8 + h, r.height - 8));
+  } else {
+    // over another: moved up off it (off the car's tall one: up or down, whichever side it came to it from, and that side
+    // kept while they touch), by as much as they overlap, and by less and less as it clears the other sideways (36 px on,
+    // nothing): where it should be changes smoothly as the points move, and it goes there over a few frames (what is left
+    // to jump: a label that comes up through another from below)
+    const y0 = py; let dir = 0;
+    for (let t = 0; t < 6; t++) {
+      let hit = null, D = 0;
+      for (const b of SEE.boxes) {
+        const s = clamp(1 - (Math.abs(b.x - px) - (b.w + w) / 2 - 4) / 36, 0, 1); if (!s) continue;
+        D = ((b.h + h) / 2 + 2) * s;
+        if (Math.abs(py - h / 2 - (b.y - b.h / 2)) < D - 0.01) { hit = b; break; }
+      }
+      if (!hit) break;
+      const cb = hit.y - hit.h / 2; if (!dir) dir = !hit.car ? -1 : e.dir || (py - h / 2 <= cb ? -1 : 1);
+      py = cb + dir * D + h / 2;
+    }
+    e.dir = dir; e.dy = e.live ? e.dy + (py - y0 - e.dy) * SEE.k : py - y0; at = y0 + e.dy;
+  }
+  SEE.boxes.push({ x: px, y: py, w, h, car: side });
   const bc = '#' + col.toString(16).padStart(6, '0');
-  if (e._c !== bc) e.style.borderLeftColor = e._c = bc;
-  e.style.transform = `translate(${Math.round(px)}px, ${Math.round(py)}px) translate(-50%, -100%)`; e.style.display = '';
+  if (e.c !== bc) e.el.style.borderLeftColor = e.c = bc;
+  const tf = `translate(${Math.round(px - w / 2)}px, ${Math.round(at - h)}px)`;
+  if (e.tf !== tf) e.el.style.transform = e.tf = tf;
+  if (!e.live) { e.el.style.display = ''; e.live = true; }
   return true;
 }
 function seeFrame() {
@@ -7840,18 +7878,30 @@ function seeFrame() {
     SEE.el = document.createElement('div'); SEE.el.id = 'aiSees';
     SEE.el.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:hidden';
     document.head.insertAdjacentHTML('beforeend', `<style>#aiSees .seeLab{position:absolute;left:0;top:0;font:500 11px/15px ui-monospace,SFMono-Regular,Menlo,monospace;color:#e8eef2;
-      background:rgba(12,14,18,.72);border-left:2px solid #5fe0ff;border-radius:3px;padding:1px 6px 1px 5px;white-space:nowrap}#aiSees .seeLab i{font-style:normal;color:#9aa4ad}</style>`);
+      background:rgba(12,14,18,.72);border-left:2px solid #5fe0ff;border-radius:3px;padding:1px 6px 1px 5px;white-space:pre}#aiSees .seeLab i{font-style:normal;color:#9aa4ad}</style>`);
     document.body.appendChild(SEE.el);
   }
   if (SEE.el.style.display === 'none') SEE.el.style.display = '';
-  SEE.rect = renderer.domElement.getBoundingClientRect(); SEE.used = 0; SEE.boxes.length = 0;
+  SEE.rect = renderer.domElement.getBoundingClientRect(); SEE.boxes.length = 0;
+  { const now = performance.now(); SEE.k = 1 - Math.exp(-clamp((now - SEE.t) / 1000, 0, 0.1) / 0.09); SEE.t = now; }   // (a label's glide: most of the way in 0.2 s)
+  if (SEE.names !== AI.names) { SEE.names = AI.names; SEE.wd = []; SEE.wn = []; }   // (another network: its own inputs)
   const Pt = botPath(), P = Pt.P, n = Pt.n, bi = st.i, RL = aiLine(), gy = (x, z) => surfaceAt(x, z, car.pos.y + 5);
   const q = car.q, fx = 2 * (q.x * q.z + q.w * q.y), fz = 1 - 2 * (q.x * q.x + q.y * q.y), fl = Math.hypot(fx, fz) || 1, cx = fx / fl, cz = fz / fl;
   const v = car.vel.x * cx + car.vel.z * cz, X = car.pos.x, Z = car.pos.z, Y = car.pos.y;
   // each input's first value in aiX, and its text as the card has it
   const at = {}; { let j = 0; for (const id of AI.inputs) { at[id] = j; j += AI_INPUTS.find(d => d.id === id).names.length; } }
   const has = id => at[id] != null, val = (id, k = 0) => aiX[at[id] + k];
-  const txt = (id, k = 0) => { const j = at[id] + k; return `<i>${AI.names[j]}</i> ${AI.shows[j] ? AI.shows[j](aiX[j]) : aiX[j].toFixed(2)}`; };
+  // each value in a field as wide as its widest (#368: a label keeps its size whatever the digits, and only the digits move in
+  // it): the widest of ±1 and of 3 to begin with, wider if a longer one ever comes. n, u: its number and its unit, apart
+  const cut = t => { const m = /^([-+]?[0-9.]+) *(.*)$/.exec(t); return m ? [m[1], m[2]] : [t, '']; };
+  const shown = j => {
+    const f = AI.shows[j] || (v => v.toFixed(2)), t = f(aiX[j]), p = cut(t);
+    if (SEE.wd[j] == null) { SEE.wd[j] = SEE.wn[j] = 0; for (const v of [1, -1, 3]) { const q = f(v); SEE.wd[j] = Math.max(SEE.wd[j], q.length); SEE.wn[j] = Math.max(SEE.wn[j], cut(q)[0].length); } }
+    SEE.wd[j] = Math.max(SEE.wd[j], t.length); SEE.wn[j] = Math.max(SEE.wn[j], p[0].length);
+    return { j, s: t.padStart(SEE.wd[j]), n: p[0], u: p[1] };
+  };
+  const txt = (id, k = 0) => { const j = at[id] + k; return `<i>${AI.names[j]}</i> ${shown(j).s}`; };
+  const kmh = v => String(Math.round(v * AI_CFG.pace * 3.6)).padStart(3);   // (a pace note's own speed)
   const sgn = x => x >= 0 ? SEE_POS : SEE_NEG;
   const lx = m => RL ? RL.x[m] : P[m].x, lz = m => RL ? RL.z[m] : P[m].z, ahead = d => (bi + Math.round(d / Pt.ds)) % n;
   // the lines: from the car's middle, a little over the ground
@@ -7868,14 +7918,19 @@ function seeFrame() {
   };
   const cy = Y + 0.6, rows = [], dot = c => `<b style="color:#${c.toString(16).padStart(6, '0')}">■</b> `;
   // the car's own: one label beside it (placed first: the others keep off it), a row each in its mark's colour: its speed, offset,
-  // turn rate, the pace note here, and what it feels (g, slip, sinkage, tilt, the rival)
-  { if (has('speed')) rows.unshift(dot(SEE_INK) + txt('speed'));
-    if (has('slide')) rows.push(dot(SEE_INK) + txt('slide'));
-    if (has('offset')) rows.push(dot(sgn(val('offset'))) + txt('offset'));
-    if (has('yaw')) rows.push(dot(sgn(val('yaw'))) + txt('yaw'));
-    if (has('pace')) rows.push(dot(sgn(val('pace'))) + `${txt('pace')} <i>· ${Math.round(aiPace()[bi] * AI_CFG.pace * 3.6)} here</i>`);
-    for (const id of ['g', 'wslip', 'sink', 'tilt', 'rival']) if (has(id)) AI_INPUTS.find(d => d.id === id).names.forEach((_, k) => rows.push(dot(0x6b7680) + txt(id, k)));
-    if (rows.length) seeLab(X, Y + 1, Z, rows.join('<br>'), SEE_LINE, true); }
+  // turn rate, the pace note here, and what it feels (g, slip, sinkage, tilt, the rival). A table: the names in a column, the
+  // numbers in one that ends where the units begin (#368)
+  { const row = (c, id, k = 0, more = '') => rows.push({ c, v: shown(at[id] + k), more });
+    if (has('speed')) row(SEE_INK, 'speed');
+    if (has('slide')) row(SEE_INK, 'slide');
+    if (has('offset')) row(sgn(val('offset')), 'offset');
+    if (has('yaw')) row(sgn(val('yaw')), 'yaw');
+    if (has('pace')) row(sgn(val('pace')), 'pace', 0, ` <i>· ${kmh(aiPace()[bi])} here</i>`);
+    for (const id of ['g', 'wslip', 'sink', 'tilt', 'rival']) if (has(id)) AI_INPUTS.find(d => d.id === id).names.forEach((_, k) => row(0x6b7680, id, k));
+    if (rows.length) {
+      const N = Math.max(...rows.map(q => AI.names[q.v.j].length)), A = Math.max(...rows.map(q => SEE.wn[q.v.j]));
+      seeLab('car', X, Y + 1, Z, rows.map(q => `${dot(q.c)}<i>${AI.names[q.v.j].padEnd(N)}</i> ${q.v.n.padStart(A)}${q.v.u && q.v.u[0] !== '°' ? ' ' : ''}${q.v.u}${q.more}`).join('<br>'), SEE_LINE, true);
+    } }
   // how far it looks: the farthest point it uses (the ribbon goes a little beyond)
   let far = 0;
   for (let k = 0; k < AI_LOOK.length; k++) if (has(AI_LOOK_IDS[k])) far = Math.max(far, AI_CFG.lookTime ? Math.max(AI_LOOK_MIN[k], Math.abs(v) * AI_LOOK_T[k]) : AI_LOOK[k]);
@@ -7896,7 +7951,7 @@ function seeFrame() {
     const m = aiMarks[k], p = AI.look[k], use = has(AI_LOOK_IDS[k]) && !!p; m.visible = use; if (!use) continue;
     const py = gy(p.x, p.z) + 0.6; m.position.set(p.x, py, p.z);
     seg(X, cy, Z, p.x, py, p.z, sgn(val(AI_LOOK_IDS[k])));
-    seeLab(p.x, py + 0.5, p.z, txt(AI_LOOK_IDS[k]), sgn(val(AI_LOOK_IDS[k])));
+    seeLab(AI_LOOK_IDS[k], p.x, py + 0.5, p.z, txt(AI_LOOK_IDS[k]), sgn(val(AI_LOOK_IDS[k])));
   }
   // its offset: across to the line
   if (has('offset')) {
@@ -7907,7 +7962,7 @@ function seeFrame() {
   if (has('ahead')) {
     const m = ahead(dAhead), x = lx(m), z = lz(m), y = gy(x, z), c = sgn(val('ahead'));
     seg(x, y, z, x, y + 2.2, z, c); seg(x - 0.5, y + 2.2, z, x + 0.5, y + 2.2, z, c);
-    seeLab(x, y + 2.4, z, `${txt('ahead')} <i>· ${Math.round(aiPace()[m] * AI_CFG.pace * 3.6)} there</i>`, c);
+    seeLab('ahead', x, y + 2.4, z, `${txt('ahead')} <i>· ${kmh(aiPace()[m])} there</i>`, c);
   }
   // its speed: an arrow along where it is going, half a second of it (off its nose: sliding)
   if (has('speed') || has('slide')) {
@@ -7930,14 +7985,14 @@ function seeFrame() {
     const p = P[bi], W = aiHalfW();
     for (const [k, sd] of [[0, 1], [1, -1]]) {
       const x = p.x + p.tz * W * sd, z = p.z - p.tx * W * sd, y = gy(x, z) + 0.3;
-      seg(X, Y + 0.3, Z, x, y, z, SEE_LINE); seeLab(x, y + 0.3, z, txt('edges', k), SEE_LINE);
+      seg(X, Y + 0.3, Z, x, y, z, SEE_LINE); seeLab('edge' + k, x, y + 0.3, z, txt('edges', k), SEE_LINE);
     }
   }
   // the feelers: to where each leaves the course
-  if (has('rays')) AI.rayEnds.forEach(([x, z], k) => { const y = gy(x, z) + 0.6; seg(X, cy, Z, x, y, z, SEE_LINE); seeLab(x, y + 0.3, z, txt('rays', k), SEE_LINE); });
+  if (has('rays')) AI.rayEnds.forEach(([x, z], k) => { const y = gy(x, z) + 0.6; seg(X, cy, Z, x, y, z, SEE_LINE); seeLab('ray' + k, x, y + 0.3, z, txt('rays', k), SEE_LINE); });
   aiRayLines.visible = false;
   seeSegs.geometry.setDrawRange(0, 2 * ns); pa.needsUpdate = ca.needsUpdate = true; seeSegs.visible = ns > 0;
-  for (let i = SEE.used; i < SEE.labs.length; i++) if (SEE.labs[i].style.display !== 'none') SEE.labs[i].style.display = 'none';
+  for (const e of SEE.labs.values()) { if (!e.used && e.live) { e.el.style.display = 'none'; e.live = false; } e.used = false; }
 }
 // ---------- its hands and feet: the wheel and the pedals as it works them, bottom left (#358), while it has the car ----------
 const aiCtlCv = document.createElement('canvas'); aiCtlCv.id = 'aiCtl'; aiCtlCv.className = 'panel'; aiCtlCv.width = 560; aiCtlCv.height = 250;

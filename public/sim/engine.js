@@ -2123,7 +2123,9 @@ function updateCamera(dt) {
 const hud = document.getElementById('hud');
 let hudT = 0, fps = 60;
 // Dial for the in-car view: rev counter around the rim, speed and gear in the middle
+// (#369) at half the size it had (110 px; the canvas keeps its 440: what follows is drawn for a quarter of a pixel each)
 const gaugeEl = document.getElementById('gauge'), gctx = gaugeEl.getContext('2d'); let gaugeRpm = 0;
+gaugeEl.style.width = gaugeEl.style.height = '110px'; gaugeEl.style.right = '154px';
 function drawGauge(dt) {
   const show = !ed.on && (MP.on || document.getElementById('menu').style.display === 'none');
   if ((gaugeEl.style.display !== 'none') !== show) gaugeEl.style.display = show ? 'block' : 'none';
@@ -2135,27 +2137,25 @@ function drawGauge(dt) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 440, 440); g.translate(220, 220);
   const bg = g.createRadialGradient(0, -40, 20, 0, 0, 212); bg.addColorStop(0, 'rgba(34,36,42,.94)'); bg.addColorStop(1, 'rgba(8,9,11,.94)');
   g.beginPath(); g.arc(0, 0, 212, 0, 7); g.fillStyle = bg; g.fill(); g.lineWidth = 5; g.strokeStyle = 'rgba(210,214,222,.55)'; g.stroke();
-  g.lineCap = 'butt'; g.lineWidth = 12;
-  g.beginPath(); g.arc(0, 0, 186, A0, A1); g.strokeStyle = 'rgba(255,255,255,.13)'; g.stroke();
-  g.beginPath(); g.arc(0, 0, 186, ang(lim - 300), A1); g.strokeStyle = '#e0352b'; g.stroke();
+  g.lineCap = 'butt'; g.lineWidth = 22;
+  g.beginPath(); g.arc(0, 0, 190, A0, A1); g.strokeStyle = 'rgba(255,255,255,.13)'; g.stroke();
+  g.beginPath(); g.arc(0, 0, 190, ang(lim - 300), A1); g.strokeStyle = '#e0352b'; g.stroke();
   const hot = gaugeRpm > lim - 500;
-  g.beginPath(); g.arc(0, 0, 186, A0, ang(gaugeRpm)); g.strokeStyle = hot ? '#ff5a3c' : '#ffcf6b'; g.stroke();
+  g.beginPath(); g.arc(0, 0, 190, A0, ang(gaugeRpm)); g.strokeStyle = hot ? '#ff5a3c' : '#ffcf6b'; g.stroke();
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (let r = 0; r <= top; r += 500) {
-    const a = ang(r), major = r % 1000 === 0, c = Math.cos(a), sn = Math.sin(a);
-    g.beginPath(); g.moveTo(c * 178, sn * 178); g.lineTo(c * (major ? 156 : 167), sn * (major ? 156 : 167)); g.lineWidth = major ? 4 : 2; g.strokeStyle = r >= lim - 300 ? '#ff7a6a' : '#e8eaee'; g.stroke();
-    if (major) { g.font = '600 24px system-ui, sans-serif'; g.fillStyle = r >= lim - 300 ? '#ff7a6a' : '#e8eaee'; g.fillText(r / 1000, c * 134, sn * 134); }
+  for (let r = 0; r <= top; r += 1000) {                               // (a figure at every thousand, no ticks between: the dial is small)
+    const a = ang(r), c = Math.cos(a), sn = Math.sin(a);
+    g.font = '700 42px system-ui, sans-serif'; g.fillStyle = r >= lim - 300 ? '#ff7a6a' : '#e8eaee'; g.fillText(r / 1000, c * 150, sn * 150);
   }
   const a = ang(gaugeRpm); g.save(); g.rotate(a); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 6;
-  g.beginPath(); g.moveTo(-26, -5); g.lineTo(172, -1.5); g.lineTo(172, 1.5); g.lineTo(-26, 5); g.closePath(); g.fillStyle = '#ff4a30'; g.fill(); g.restore();
-  g.beginPath(); g.arc(0, 0, 96, 0, 7); g.fillStyle = 'rgba(10,11,14,.96)'; g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.18)'; g.stroke();
-  g.fillStyle = '#fff'; g.font = '700 76px system-ui, sans-serif'; g.fillText(kmh.toFixed(0), 0, -14);
-  g.fillStyle = '#aab0ba'; g.font = '600 20px system-ui, sans-serif'; g.fillText('km/h', 0, 36);
-  g.fillStyle = '#8f96a0'; g.font = '600 17px system-ui, sans-serif'; g.fillText('rpm × 1000', 0, 66);
+  g.beginPath(); g.moveTo(-30, -9); g.lineTo(200, -3); g.lineTo(200, 3); g.lineTo(-30, 9); g.closePath(); g.fillStyle = '#ff4a30'; g.fill(); g.restore();
+  g.beginPath(); g.arc(0, 0, 112, 0, 7); g.fillStyle = 'rgba(10,11,14,.96)'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.18)'; g.stroke();
+  g.fillStyle = '#fff'; g.font = '700 104px system-ui, sans-serif'; g.fillText(kmh.toFixed(0), 0, -22);
+  g.fillStyle = '#aab0ba'; g.font = '600 34px system-ui, sans-serif'; g.fillText('km/h', 0, 46);
   // gear, in a box at the bottom opening of the dial
   const gear = E.reverse ? 'R' : String(E.gear ?? 'N');
-  g.beginPath(); g.roundRect(-36, 112, 72, 72, 12); g.fillStyle = hot ? '#e0352b' : 'rgba(255,255,255,.1)'; g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.3)'; g.stroke();
-  g.fillStyle = '#fff'; g.font = '700 52px system-ui, sans-serif'; g.fillText(gear, 0, 151);
+  g.beginPath(); g.roundRect(-44, 120, 88, 84, 14); g.fillStyle = hot ? '#e0352b' : 'rgba(30,32,38,.96)'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.3)'; g.stroke();
+  g.fillStyle = '#fff'; g.font = '700 68px system-ui, sans-serif'; g.fillText(gear, 0, 165);
 }
 const HUD = { w: null, a: null, b: null, sa: '', sb: '', soft: false, n: 0, veh: null, f3: false };
 function hudBuild() {
@@ -2959,8 +2959,8 @@ let mapB = null;
 function computeMapBounds() {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const p of TRACK.pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
-  const s = (mapCv.width - 24) / Math.max(x1 - x0, z1 - z0, 1);
-  mapB = { x0, z0, s, ox: 12 + (mapCv.width - 24 - (x1 - x0) * s) / 2, oz: 12 + (mapCv.height - 24 - (z1 - z0) * s) / 2 };
+  const s = (mapCv.width - 32) / Math.max(x1 - x0, z1 - z0, 1);     // (#369: 16 px around, for the larger marks)
+  mapB = { x0, z0, s, ox: 16 + (mapCv.width - 32 - (x1 - x0) * s) / 2, oz: 16 + (mapCv.height - 32 - (z1 - z0) * s) / 2 };
 }
 // world +x is drawn to the left so the map matches the chase view when heading +z (map "up" = +z)
 const mapXY = (x, z) => [mapCv.width - (mapB.ox + (x - mapB.x0) * mapB.s), mapCv.height - (mapB.oz + (z - mapB.z0) * mapB.s)];
@@ -2992,8 +2992,11 @@ function segTable() {
 let lapHudT = 0;
 function updateLapHud(dt) {
   if ((lapHudT += dt) < 0.05) return; lapHudT = 0;
-  timerEl.innerHTML = `<div class="lt">${lap.started ? `LAP ${lap.lapNo}${MP.phase === 'racing' && !MP.finished ? ' / ' + MP.laps : ''}` : MP.hold ? 'ON THE GRID' : 'CROSS START'}${lap.invalid ? ' <span style="color:#ff6a5a">· INVALID</span>' : ''}</div><div class="cur" style="${lap.invalid ? 'color:#ffb0a6' : ''}">${fmt(lap.started ? lap.time : 0)}</div>
-    <div class="row"><span style="${lap.lastValid ? '' : 'color:#ff8a7a;text-decoration:line-through'}">LAST ${fmt(lap.last)}</span><span>BEST ${fmt(lap.best)}</span></div>${lap.bestNet ? `<div style="color:#58d6e6;font-size:11px;text-align:right;max-width:240px;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="Set by the network ${mpEsc(lap.bestNet.name)}, made by ${mpEsc(lap.bestNet.creator)}">by the network ${mpEsc(lap.bestNet.name)} (${mpEsc(lap.bestNet.creator)})</div>` : ''}${mpRecRow()}${segTable()}`;
+  // (#369) the time, the last lap and the best one, and no more: the rest opens with a click on the time (MP_FOLD.more,
+  // kept with the other folds). A race keeps its count of laps and the grid's line: nothing else on the screen says them.
+  const more = !!MP_FOLD.more, netBest = lap.bestNet ? ` style="color:#58d6e6" title="Set by the network ${mpEsc(lap.bestNet.name)}, made by ${mpEsc(lap.bestNet.creator)}"` : '';
+  timerEl.innerHTML = `${more || MP.hold || (MP.phase === 'racing' && !MP.finished) ? `<div class="lt">${lap.started ? `LAP ${lap.lapNo}${MP.phase === 'racing' && !MP.finished ? ' / ' + MP.laps : ''}` : MP.hold ? 'ON THE GRID' : 'CROSS START'}${lap.invalid ? ' <span style="color:#ff6a5a">· INVALID</span>' : ''}</div>` : ''}<div class="cur fold" data-fold="more" title="${more ? 'Hide' : 'Show'} the lap details" style="${lap.invalid ? 'color:#ffb0a6' : ''}">${fmt(lap.started ? lap.time : 0)}</div>
+    <div class="row"><span style="${lap.lastValid ? '' : 'color:#ff8a7a;text-decoration:line-through'}">LAST ${fmt(lap.last)}</span><span${netBest}>BEST ${fmt(lap.best)}</span></div>${!more ? '' : `${lap.bestNet ? `<div style="color:#58d6e6;font-size:11px;text-align:right;max-width:240px;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="Set by the network ${mpEsc(lap.bestNet.name)}, made by ${mpEsc(lap.bestNet.creator)}">by the network ${mpEsc(lap.bestNet.name)} (${mpEsc(lap.bestNet.creator)})</div>` : ''}${mpRecRow()}${segTable()}`}`;
   document.getElementById('nav').style.top = (timerEl.offsetHeight + 24) + 'px';
   drawDamage();
   toastEl.textContent = lap.msgT > 0 ? lap.msg : ''; toastEl.style.color = lap.msgCol; toastEl.style.opacity = lap.msgT > 0 ? Math.min(1, lap.msgT * 2) : 0;
@@ -3002,14 +3005,15 @@ function updateLapHud(dt) {
   arrowEl.style.transform = `rotate(${-ang}rad)`;
   document.getElementById('dist').textContent = `${Math.hypot(dx, dz).toFixed(0).padStart(3)} m to ${lap.next === 0 ? 'finish' : 'CP' + lap.next}`;
   const c = mapCtx; c.clearRect(0, 0, mapCv.width, mapCv.height);
-  c.lineWidth = 6; c.strokeStyle = 'rgba(255,230,190,.55)'; c.lineJoin = 'round'; c.beginPath();
+  // (#369) shown at half the canvas's size: the marks twice as large as they will look
+  c.lineWidth = 8; c.strokeStyle = 'rgba(255,230,190,.55)'; c.lineJoin = 'round'; c.beginPath();
   TRACK.pts.forEach((p, i) => { const [x, y] = mapXY(p.x, p.z); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.closePath(); c.stroke();
-  c.fillStyle = '#9fb3c8'; for (const b of TRACK.bridges) { const [x, y] = mapXY(b.x, b.z); c.fillRect(x - 4, y - 4, 8, 8); }
-  TRACK.gates.forEach((g, i) => { const [x, y] = mapXY(g.p.x, g.p.z); c.fillStyle = i === lap.next ? '#3dff6a' : lap.missed.includes(i) ? '#ff2020' : i === 0 ? '#fff' : '#ff7a2a'; c.beginPath(); c.arc(x, y, i === lap.next ? 5 : 3.5, 0, TAU); c.fill(); });
-  for (const pe of MP.peers.values()) { if (!pe.shown) continue; const [x, y] = mapXY(pe.pos.x, pe.pos.z); c.fillStyle = pe.col; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, 4.5, 0, TAU); c.fill(); c.stroke(); }
-  for (const b of BOTS.list) { const [x, y] = mapXY(b.pos.x, b.pos.z); c.fillStyle = b.col; c.strokeStyle = '#000'; c.lineWidth = 1; c.beginPath(); c.arc(x, y, 4, 0, TAU); c.fill(); c.stroke(); }
+  c.fillStyle = '#9fb3c8'; for (const b of TRACK.bridges) { const [x, y] = mapXY(b.x, b.z); c.fillRect(x - 6, y - 6, 12, 12); }
+  TRACK.gates.forEach((g, i) => { const [x, y] = mapXY(g.p.x, g.p.z); c.fillStyle = i === lap.next ? '#3dff6a' : lap.missed.includes(i) ? '#ff2020' : i === 0 ? '#fff' : '#ff7a2a'; c.beginPath(); c.arc(x, y, i === lap.next ? 8 : 5, 0, TAU); c.fill(); });
+  for (const pe of MP.peers.values()) { if (!pe.shown) continue; const [x, y] = mapXY(pe.pos.x, pe.pos.z); c.fillStyle = pe.col; c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y, 7.5, 0, TAU); c.fill(); c.stroke(); }
+  for (const b of BOTS.list) { const [x, y] = mapXY(b.pos.x, b.pos.z); c.fillStyle = b.col; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 7, 0, TAU); c.fill(); c.stroke(); }
   const [cx, cy] = mapXY(car.pos.x, car.pos.z), h = Math.atan2(fwd.x, fwd.z);
-  c.save(); c.translate(cx, cy); c.rotate(-h); c.fillStyle = '#ff3b30'; c.beginPath(); c.moveTo(0, -8); c.lineTo(5, 5); c.lineTo(-5, 5); c.closePath(); c.fill(); c.restore();
+  c.save(); c.translate(cx, cy); c.rotate(-h); c.fillStyle = '#ff3b30'; c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.fill(); c.restore();
 }
 
 /* =====================================================================
@@ -6477,8 +6481,11 @@ function mpBestFrame(dt) {
   const all = MP.carRecs || [], here = MP.records && `${MP.records.map}@${MP.records.v}` === MP.courseKey && MP.records.ground === mpGroundNow();
   const me = all.findIndex(e => e.id === MP.myId);
   if (!wide) {                                                         // under the minimap: no lower than the speed dial
-    const g = document.getElementById('gauge'), gr = g && g.offsetWidth ? g.getBoundingClientRect() : null;
-    const bottom = gr && gr.right > innerWidth - 12 - mpBestEl.offsetWidth ? gr.top - 10 : innerHeight - 12;
+    let bottom = innerHeight - 12;                                     // (nor the damage beside it, taller than the dial since #369)
+    for (const id of ['gauge', 'dmgWrap']) {
+      const g = document.getElementById(id), gr = g && g.offsetWidth ? g.getBoundingClientRect() : null;
+      if (gr && gr.right > innerWidth - 12 - mpBestEl.offsetWidth) bottom = Math.min(bottom, gr.top - 10);
+    }
     const trs = mpBestEl.querySelectorAll('tr'), rowH = trs[0]?.offsetHeight || 20, rest = trs.length ? mpBestEl.offsetHeight - trs.length * rowH : 76;
     const room = Math.floor((bottom - m.bottom - 10 - rest) / rowH);
     n = Math.max(1, Math.min(n, room - (me >= n ? 1 : 0)));

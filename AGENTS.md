@@ -28,9 +28,10 @@ See README.md for the layout. Notes:
   what the network sees drawn on the track while it drives a duel (#360: `seeFrame`, from `aiObserve`'s state: an input that is a place
   or a direction in the world gets its mark there, `AI.look`, `AI.rayEnds`, `aiLine`, `aiPace`) `sees.py`,
   tire smoke, dust and the ground the wheels throw (#367: every car's, `wheelFx`; the code itself is `smoke-block.js`) `smoke.py`,
+  the cards over the drive, small (#369: the timer's three times, the dial and the minimap at half their size) `cards.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes
@@ -268,6 +269,11 @@ See README.md for the layout. Notes:
 - The read-out top left (#350, `hud.py`) is built once (`hudBuild`) and then only updated: the tires' picture by
   style, the two lines when their text changes. Its markup needs `public/sim/ui.css` (`body #hud …`). The speed, the
   revs and the gear are the dial's (`drawGauge`): don't put them back there.
+- Cards over the drive are small (#369, `cards.py`): the timer shows the time, the last lap and the best one; anything more
+  for it goes in its opened part (`MP_FOLD.more`, a click on the time), not in the card as it stands (a race's own line,
+  `LAP 2 / 5`, is the exception). The dial is drawn on its 440 px canvas for 110 px on the screen and the minimap on its
+  190 px for 95: a mark added to either is sized for that (four, or two, canvas pixels to one on the screen). Whatever is
+  placed against the dial (`#gauge`) must look at the damage card too (`#dmgWrap`: it is the taller since).
 - Cards over the drive keep their size (#368): a figure that changes while driving goes in a field as wide as its widest
   (`padStart` in a monospace font, `white-space: pre`), never straight into a centred or shrink-to-fit box: the read-out's
   lines (`updateHud`, which also keeps the panel as wide as its longest line so far), the gate's distance (`#dist`), and

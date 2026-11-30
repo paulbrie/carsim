@@ -270,7 +270,7 @@ the room's clock doesn't stop; a race starting ends a pause), in the editor or a
 In a room, the timer's best laps with each car and the best laps with ours beside it fold away: click their
 **BEST LAPS** title (kept in this browser, `sandbuggy.foldBest`; the title takes the click, the rest of the panels let
 it through to the drive). The timer's checkpoint times of the last laps fold the same way, in the single-player sim
-too: click **LAP DETAILS** (#317).
+too: click **LAP DETAILS** (#317). Both of the timer's are in its opened part: a click on the time (#369, below).
 
 ## The sound on or off (M) (#343)
 
@@ -297,6 +297,23 @@ what a network sees in a duel (`scripts/patches/sees.py`): every value there has
 label is a table (names, numbers ending where their units begin) that stays where it is while the car only trembles
 or the camera sways (it follows once the car is 24 px off sideways, 16 px up or down), and a label on the track
 that makes room for another glides there, by as much as they overlap, instead of jumping a line.
+
+## The cards over the drive, small (#369)
+
+The cards covered the track, most of all in a small frame (a duel's, with what the network sees drawn on the road).
+`scripts/patches/cards.py`, last in the chain:
+
+- **The lap timer** shows the time, the last lap and the best one, and no more. A click on the time opens the rest
+  (the lap's number, whose best lap it is, a room's best laps with each car, the lap details), another closes it; kept
+  in this browser with the other folds (`sandbuggy.foldBest`, `more`). A race keeps its line (`LAP 2 / 5`, `ON THE
+  GRID`): nothing else on the screen says it. A best lap that is a network's is cyan, its name in the tooltip.
+- **The rev counter** is half the size it had (110 px), and drawn for that size: a figure at every thousand and no
+  ticks, the speed and the gear larger for the dial than they were, no "rpm × 1000".
+- **The minimap** is half the size it had (95 px, `public/sim/ui.css`); its marks (the gates, the cars, the bridges)
+  are larger for the map than they were, so they still show.
+
+The rail of buttons under the minimap and a room's best laps there get the room it leaves; the best laps stop above
+the damage card as well as the dial (the dial is now the shorter of the two).
 
 ## All-wheel drive's torque split
 
@@ -869,7 +886,7 @@ browser ─ /race/[room] (React) ──postMessage── iframe /sim/index.html?
   `public/sim/index.html`, `public/sim/engine.js` and `public/sim/models/*.glb.gz`, with three.js
   0.160 served from `public/sim/vendor` instead of a CDN. Its multiplayer hooks are in one block
   (`MULTIPLAYER` in `engine.js`); `scripts/patches/` re-applies them to a new drop of the sim:
-  `node scripts/extract-engine.mjs new.html /tmp/x && python3 scripts/patches/mp-hooks.py /tmp/x/engine.js scripts/patches/mp-block.js && python3 scripts/patches/track-shape.py /tmp/x && python3 scripts/patches/gates.py /tmp/x && python3 scripts/patches/cameras.py /tmp/x && python3 scripts/patches/maps.py /tmp/x && python3 scripts/patches/road-level.py /tmp/x && python3 scripts/patches/damage.py /tmp/x && python3 scripts/patches/freelook.py /tmp/x && python3 scripts/patches/glass.py /tmp/x && python3 scripts/patches/weather.py /tmp/x && python3 scripts/patches/cars.py /tmp/x && python3 scripts/patches/even.py /tmp/x && python3 scripts/patches/bridges.py /tmp/x && python3 scripts/patches/grade.py /tmp/x && python3 scripts/patches/skids.py /tmp/x && python3 scripts/patches/grounds.py /tmp/x && python3 scripts/patches/autopilot.py /tmp/x && python3 scripts/patches/pause.py /tmp/x && python3 scripts/patches/circuits.py /tmp/x && python3 scripts/patches/contacts.py /tmp/x && python3 scripts/patches/bridge.py /tmp/x && python3 scripts/patches/lab-stops.py /tmp/x && python3 scripts/patches/tires.py /tmp/x && python3 scripts/patches/live.py /tmp/x && python3 scripts/patches/tracks.py /tmp/x && python3 scripts/patches/setup.py /tmp/x && python3 scripts/patches/net-laps.py /tmp/x && python3 scripts/patches/preview.py /tmp/x && python3 scripts/patches/keep.py /tmp/x && python3 scripts/patches/follow.py /tmp/x && python3 scripts/patches/sound.py /tmp/x && python3 scripts/patches/watch.py /tmp/x && python3 scripts/patches/net-save.py /tmp/x && python3 scripts/patches/hud.py /tmp/x && python3 scripts/patches/sees.py /tmp/x && python3 scripts/patches/smoke.py /tmp/x` (ui.py, which only adds to index.html, before live.py).
+  `node scripts/extract-engine.mjs new.html /tmp/x && python3 scripts/patches/mp-hooks.py /tmp/x/engine.js scripts/patches/mp-block.js && python3 scripts/patches/track-shape.py /tmp/x && python3 scripts/patches/gates.py /tmp/x && python3 scripts/patches/cameras.py /tmp/x && python3 scripts/patches/maps.py /tmp/x && python3 scripts/patches/road-level.py /tmp/x && python3 scripts/patches/damage.py /tmp/x && python3 scripts/patches/freelook.py /tmp/x && python3 scripts/patches/glass.py /tmp/x && python3 scripts/patches/weather.py /tmp/x && python3 scripts/patches/cars.py /tmp/x && python3 scripts/patches/even.py /tmp/x && python3 scripts/patches/bridges.py /tmp/x && python3 scripts/patches/grade.py /tmp/x && python3 scripts/patches/skids.py /tmp/x && python3 scripts/patches/grounds.py /tmp/x && python3 scripts/patches/autopilot.py /tmp/x && python3 scripts/patches/pause.py /tmp/x && python3 scripts/patches/circuits.py /tmp/x && python3 scripts/patches/contacts.py /tmp/x && python3 scripts/patches/bridge.py /tmp/x && python3 scripts/patches/lab-stops.py /tmp/x && python3 scripts/patches/tires.py /tmp/x && python3 scripts/patches/live.py /tmp/x && python3 scripts/patches/tracks.py /tmp/x && python3 scripts/patches/setup.py /tmp/x && python3 scripts/patches/net-laps.py /tmp/x && python3 scripts/patches/preview.py /tmp/x && python3 scripts/patches/keep.py /tmp/x && python3 scripts/patches/follow.py /tmp/x && python3 scripts/patches/sound.py /tmp/x && python3 scripts/patches/watch.py /tmp/x && python3 scripts/patches/net-save.py /tmp/x && python3 scripts/patches/hud.py /tmp/x && python3 scripts/patches/sees.py /tmp/x && python3 scripts/patches/smoke.py /tmp/x && python3 scripts/patches/cards.py /tmp/x` (ui.py, which only adds to index.html, before live.py).
   Gates are 6 m tall (banner foot ~5 m) and fade to 25% when the camera comes within 6–15 m of one.
   The detailed models' driver's-seat camera sits 0.3 m ahead of (and 5 cm above) the driver's eyes.
   Eight of the detailed cars, the **Jaguar XJR** (X308), the **Mercedes-AMG SL 63**, the
@@ -1054,6 +1071,7 @@ A redeploy restarts the process: races in progress end, and the browsers reconne
 | `scripts/patches/follow.py` | a lap to follow: the driver's best lap kept, the lab's choice of the lap the network takes as its example, the review map against it |
 | `scripts/patches/sound.py` | the sound on or off (M, the rail's Sound): one switch, everywhere, remembered |
 | `scripts/patches/hud.py` | the read-out top left: the four tires' slip and sinking as a picture, the car as set; no speed, revs or gear (the dial's) |
+| `scripts/patches/cards.py` | the cards over the drive, small: the timer with the time, the last and the best lap alone (a click opens the rest), the dial and the minimap at half their size |
 | `scripts/patches/setup.py` | the car's setup: the drive, the split and the tires' pressure, kept per car; the figures for the Car setup drawer (U, `ui.js`) |
 | `public/sim/circuit-gen.js`, `scripts/patches/circuits.py`, `scripts/maps/generate.mjs` | the circuit generator (the editor's GENERATE A CIRCUIT, MY CIRCUITS; course files from node; tested in `test/circuit-gen.test.mjs`) |
 | `scripts/models/` | detailed car models from downloads (`cars.mjs`: what to take from each, `build-car.mjs`) |

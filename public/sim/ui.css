@@ -51,7 +51,8 @@ body #hud .ht .k, body #hud .ht .off { color: var(--ui-warn); }
 body .bar { background: var(--ui-warn); height: 5px; border-radius: 3px; }
 body .bar.slip { background: var(--ui-human); }
 
-/* the lap timer, top centre: small (#358), the time itself 24 px */
+/* the lap timer, top centre: small (#358), the time itself 24 px; the time, the last lap and the best alone (#369: a
+   click on the time opens the rest, scripts/patches/cards.py) */
 body #timer { top: 12px; min-width: 176px; padding: 6px 13px 7px; }
 body #timer .lt { font: 500 9.5px/1.4 var(--ui-mono); letter-spacing: .2em; opacity: 1; color: var(--ui-mut); }
 body #timer .cur { font: 700 24px/1.05 var(--ui-mono); letter-spacing: -.02em; margin: 1px 0 2px; }
@@ -69,8 +70,9 @@ body #dist { white-space: pre; }   /* (#368: the distance in a field of three fi
 body #arrow { border-bottom-color: var(--ui-win); border-left-width: 11px; border-right-width: 11px; border-bottom-width: 22px; }
 body #toast { font: 800 34px/1.1 var(--ui-display); font-stretch: 112%; letter-spacing: -.01em; text-shadow: 0 2px 14px rgba(0, 0, 0, .75); }
 
-/* the minimap and the damage */
-body #mapWrap { top: 12px; right: 12px; padding: 6px; }
+/* the minimap (#369: at half its canvas's size; cards.py draws its marks for that) and the damage */
+body #mapWrap { top: 12px; right: 12px; padding: 5px; }
+body #map { display: block; width: 95px; height: 95px; }
 body #dmgWrap { bottom: 12px; right: 12px; padding: 8px 10px 6px; }
 body #dmgWrap .t { font: 500 10px/1.4 var(--ui-mono); letter-spacing: .2em; opacity: 1; color: var(--ui-mut); }
 

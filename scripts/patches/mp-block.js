@@ -393,8 +393,11 @@ function mpBestFrame(dt) {
   const all = MP.carRecs || [], here = MP.records && `${MP.records.map}@${MP.records.v}` === MP.courseKey && MP.records.ground === mpGroundNow();
   const me = all.findIndex(e => e.id === MP.myId);
   if (!wide) {                                                         // under the minimap: no lower than the speed dial
-    const g = document.getElementById('gauge'), gr = g && g.offsetWidth ? g.getBoundingClientRect() : null;
-    const bottom = gr && gr.right > innerWidth - 12 - mpBestEl.offsetWidth ? gr.top - 10 : innerHeight - 12;
+    let bottom = innerHeight - 12;                                     // (nor the damage beside it, taller than the dial since #369)
+    for (const id of ['gauge', 'dmgWrap']) {
+      const g = document.getElementById(id), gr = g && g.offsetWidth ? g.getBoundingClientRect() : null;
+      if (gr && gr.right > innerWidth - 12 - mpBestEl.offsetWidth) bottom = Math.min(bottom, gr.top - 10);
+    }
     const trs = mpBestEl.querySelectorAll('tr'), rowH = trs[0]?.offsetHeight || 20, rest = trs.length ? mpBestEl.offsetHeight - trs.length * rowH : 76;
     const room = Math.floor((bottom - m.bottom - 10 - rest) / rowH);
     n = Math.max(1, Math.min(n, room - (me >= n ? 1 : 0)));

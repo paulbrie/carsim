@@ -857,10 +857,16 @@ guests never are). Only the super admin can create, edit and delete maps; anyone
   sim's course after a reload; a browser that never had a course of its own starts on the rooms' figure-8. From
   `/api/tracks` (the list: names, outlines, lengths, course keys) and `/api/tracks/<id>` (one course), public and
   read-only: nothing about who edited them. Best laps and trainings go by the course, so each map keeps its own.
-- **Maps in git**: `scripts/maps/*.json`, courses as the editor's *Export course* writes them, added to
-  a server's maps with `node scripts/maps/add.mjs scripts/maps/<map>.json` (named after the file, or
-  `--name`; a map of that name already there is left alone, `--replace` saves the file's course over
-  it), or in the app: *New map* from the file. *Serpentine* (#312): 1.59 km, twice the figure-8, about
+- **Maps in git**: `scripts/maps/*.json`, courses as the editor's *Export course* writes them. **A server adds
+  them by itself when it starts** (#371, `lib/maps/seed.mjs`): each file once, named after it (`sprint.json`:
+  Sprint), into a database that has no map of that name. That is how a map made on the dev box reaches
+  production: its file committed, the deploy does the rest. What became of each file is noted (`app_meta`:
+  `maps_seeded`), so a map the super admin deletes or renames afterwards does not come back, a map already there
+  is never touched, and a file that changes later is not saved over its map (its best laps would become an
+  earlier layout's). By hand, on a database one can reach: `node scripts/maps/add.mjs scripts/maps/<map>.json`
+  (named after the file, or `--name`; a map of that name already there is left alone, `--replace` saves the
+  file's course over it), or in the app: *New map* from the file. In git now: Sprint (0.8 km) and Endurance
+  (2.1 km), as the dev box had them (#371), Serpentine and Trefoil. *Serpentine* (#312): 1.59 km, twice the figure-8, about
   40 bends (the tightest 17 m, most 25–60 m) and a 270 m straight along one side of the world with the
   start on it; banked 8°, levelled, no grade over 6%. *Trefoil* (#314): 3.1 km, twice Serpentine, in the
   same 400 m world: its middle is a trefoil knot, three crossings bridged (the `bridges` entries pick which
@@ -1020,7 +1026,8 @@ a domain's root (Railway). Google's redirect URI there:
    (it reads `public/sim/engine.js`, `node_modules/three` and `lib/sim-module/api.template.js` from the app's folder).
    The maps, the best laps and the saved autopilots are in Postgres: add a **Postgres** service to the project and
    set `DATABASE_URL=${{Postgres.DATABASE_URL}}` on the app (the private one: no TLS needed). The server applies
-   the migrations when it starts and won't start without the database. Coming from a deploy that kept them as
+   the migrations when it starts and won't start without the database; it then adds the maps of `scripts/maps`
+   that the database lacks (#371: once each). Coming from a deploy that kept them as
    files on a volume: leave the volume and `DATA_DIR` for the first start with the database, which reads the
    files in once (see The database, below); then both can go.
 3. Generate a domain, then in Google Cloud → APIs & Services → Credentials → the OAuth client
@@ -1050,6 +1057,7 @@ A redeploy restarts the process: races in progress end, and the browsers reconne
 | `lib/maps/live.mjs` | the race server's list of the maps, kept current by the database's NOTIFY |
 | `lib/admin.ts` | the super admin (`SUPER_ADMIN_EMAIL`) |
 | `lib/maps/store.mjs` | the maps in the database, course checks (tested in `test/maps.test.mjs`) |
+| `lib/maps/seed.mjs` | the maps in git (`scripts/maps/*.json`) added to a server's database when it starts, once each (tested in `test/maps-seed.test.mjs`) |
 | `lib/autopilots/store.mjs`, `app/api/autopilots/` | the trained autopilots saved on the server (tested in `test/autopilots.test.mjs`) |
 | `app/api/maps/` | the maps API |
 | `app/maps/`, `components/maps-admin.tsx`, `components/map-editor.tsx` | the admin's map list and editor |

@@ -299,6 +299,12 @@ See README.md for the layout. Notes:
 - The super admin's dashboard (#357, `/admin`, `lib/dashboard/store.mjs`) has the people's emails (table `users`): nothing of it
   goes to a public page or route. Its writes (`noteSignIn` / `noteSeen` in auth.ts, `noteExam`) never fail a sign-in or a
   request: keep them fire-and-forget. A new place where the server runs an agent's network should `noteExam` it too.
+- Maps from the dev box to production (#371): there is no way into production's database from here. A map travels as its
+  course file in `scripts/maps/<name>.json` (the dev database's course, exported), which every server adds once when it
+  starts if it has no map of that name or id (`lib/maps/seed.mjs`, noted in `app_meta`: `maps_seeded`). It never
+  overwrites: a newer course for a map production already has needs the super admin (the app's editor, or a file).
+  The file's name is the map's (`mapNameOf`), and its id must come out as the dev map's (best laps, duels and saved
+  networks' links go by it).
 - Maps: only the super admin (`lib/admin.ts`) may write them; every write path (`app/api/maps`) checks
   `session.user.admin` on the server. To test as the admin locally, sign a session cookie with
   `AUTH_SECRET` (`@auth/core/jwt` `encode`, salt `authjs.session-token`, claims `provider: 'google'`,

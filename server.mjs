@@ -14,6 +14,7 @@ import { LIMITS } from './lib/race/shared.mjs';
 import { verifyTicket } from './lib/race/ticket.mjs';
 import { mapStore } from './lib/maps/store.mjs';
 import { MapIndex } from './lib/maps/live.mjs';
+import { seedMaps } from './lib/maps/seed.mjs';
 import { autopilotStore } from './lib/autopilots/store.mjs';
 import { recordStore } from './lib/race/records.mjs';
 import { chatStore } from './lib/race/chat.mjs';
@@ -46,6 +47,10 @@ try {
   const dataDir = process.env.DATA_DIR || path.join(process.cwd(), 'data');
   const added = await importFiles(db, dataDir);
   if (added) console.log(`[carsim] imported from ${dataDir}: ${added.maps} maps, ${added.records} best laps (${added.ghosts} with a ghost), ${added.autopilots} autopilots`);
+  // the maps in git (scripts/maps/*.json), each added once to a database that has no map of its name (#371,
+  // lib/maps/seed.mjs): how a map made on the dev box reaches production. Never a reason not to start.
+  try { const seeded = await seedMaps(db); if (seeded.length) console.log(`[carsim] maps added from scripts/maps: ${seeded.map(m => m.id).join(', ')}`); }
+  catch (e) { console.warn(`[carsim] the maps in scripts/maps were not added: ${e?.message ?? e}`); }
   records = await recordStore().load();
   chat = await chatStore().load();
   maps = await new MapIndex(mapStore()).watch();

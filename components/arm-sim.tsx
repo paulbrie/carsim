@@ -24,6 +24,8 @@ import b601TrayNet from '@/lib/arm/networks/b601-tray.json';
 import b601StackNet from '@/lib/arm/networks/b601-stack.json';
 import sortNet from '@/lib/arm/networks/sort.json';
 import b601SortNet from '@/lib/arm/networks/b601-sort.json';
+import aeroGrabNet from '@/lib/arm/networks/aero-grab.json';
+import aeroTrayNet from '@/lib/arm/networks/aero-tray.json';
 
 type Mode = 'watch' | 'hand' | 'train';
 type Core = typeof import('@/lib/arm/core.mjs');
@@ -36,7 +38,8 @@ interface Engine {
   training: Training | null; run: number;
 }
 // the networks that come with the sim, per arm (#361: a network is for the arm it was trained on)
-const SHIPPED: Record<ArmKey, Partial<Record<TaskKey, ArmNet>>> = { desk: { grab: grabNet as unknown as ArmNet, tray: trayNet as unknown as ArmNet, stack: stackNet as unknown as ArmNet }, b601: { grab: b601GrabNet as unknown as ArmNet, tray: b601TrayNet as unknown as ArmNet, stack: b601StackNet as unknown as ArmNet } };
+const SHIPPED: Record<ArmKey, Partial<Record<TaskKey, ArmNet>>> = { desk: { grab: grabNet as unknown as ArmNet, tray: trayNet as unknown as ArmNet, stack: stackNet as unknown as ArmNet }, b601: { grab: b601GrabNet as unknown as ArmNet, tray: b601TrayNet as unknown as ArmNet, stack: b601StackNet as unknown as ArmNet },
+  aero: { grab: aeroGrabNet as unknown as ArmNet, tray: aeroTrayNet as unknown as ArmNet } };     // the hand (#372) can't stack: none for it
 // what a training of a scenario starts from unless told otherwise: Pick up from nothing; the tray and the stack (which are
 // shown the two notes) from the network written by hand for them (lib/arm/train.mjs handStart): from nothing they don't start
 const startFor = (_a: ArmKey, t: Key): 'none' | 'hand' | 'net' | TaskKey => t === 'custom' ? 'net' : TASKS[t].inputs.includes('go') ? 'hand' : 'none';
@@ -47,8 +50,10 @@ const keyOf = (e: { task: Key; scen: Scenario | null }) => (e.task === 'custom' 
 // the network one's own scenario starts with: the arm's sorting network (lib/arm/networks/sort.json: the Stack four one
 // trained on Sort by colour; it goes from one object to the next as the notes say, to the object, then to its place in its
 // tray), on this scenario: its exam there is that scenario's own, run on the page
-const SORT: Record<ArmKey, ArmNet> = { desk: sortNet as unknown as ArmNet, b601: b601SortNet as unknown as ArmNet };
-const SORT_NAME = 'The sorting network that comes with it';
+// (the hand's, #372: its tray network, which goes to each object and to its tray as the notes say; it puts one cube in a tray
+// but knocks those already there as it puts the next beside them, and a training of Sort by colour from it got none)
+const SORT: Record<ArmKey, ArmNet> = { desk: sortNet as unknown as ArmNet, b601: b601SortNet as unknown as ArmNet, aero: aeroTrayNet as unknown as ArmNet };
+const SORT_NAME = 'The sorting network that comes with it', sortName = (a: ArmKey) => (a === 'aero' ? 'The tray network that comes with it' : SORT_NAME);
 const forScenario = (a: ArmKey, sc: Scenario): ArmNet => { const { exam: _x, name: _n, generation: _g, generations: _s, ...n } = SORT[a]; return { ...n, w: [...n.w], task: 'custom', scenario: sc }; };
 // the hidden layer a training of a scenario starts with: the tray and the stack are shown the two notes, and need none
 const sizeFor = (t: Key) => t === 'grab' ? 8 : 0;
@@ -216,7 +221,7 @@ export function ArmSimView({ signedIn = false, shared = null }: { signedIn?: boo
     e.task = t; e.places = e.C.examPlacements(argOf(e)); e.training = null; setTask(t); setMine([]);
     setCfg(c => ({ ...c, base: startFor(e.arm, t), h: sizeFor(t) }));
     setTr(s => ({ ...s, gen: 0, best: null, hist: [], perGen: null }));
-    if (t === 'custom') putNet(forScenario(e.arm, e.scen!), SORT_NAME);
+    if (t === 'custom') putNet(forScenario(e.arm, e.scen!), sortName(e.arm));
     else putNet(SHIPPED[e.arm][t] ?? null, 'The network that comes with it');
     place(0);
   };
@@ -232,7 +237,7 @@ export function ArmSimView({ signedIn = false, shared = null }: { signedIn?: boo
     const was = e.net;
     if (net) putNet(net, name);
     else if (was && was.task === 'custom' && (was.arm ?? 'desk') === e.arm) putNet({ ...was, scenario: sc, exam: null }, netInfo?.name);
-    else putNet(forScenario(e.arm, sc), SORT_NAME);
+    else putNet(forScenario(e.arm, sc), sortName(e.arm));
     place(0);
   };
   const draftNow = useRef(draft); draftNow.current = draft;
@@ -251,7 +256,7 @@ export function ArmSimView({ signedIn = false, shared = null }: { signedIn?: boo
     e.arm = a; e.training = null; setArm(a); setMine([]);
     setCfg(c => ({ ...c, base: startFor(a, e.task) }));
     setTr(s => ({ ...s, gen: 0, best: null, hist: [], perGen: null }));
-    putNet(e.task === 'custom' ? forScenario(a, e.scen!) : SHIPPED[a][e.task] ?? null, e.task === 'custom' ? SORT_NAME : 'The network that comes with it'); place(0);
+    putNet(e.task === 'custom' ? forScenario(a, e.scen!) : SHIPPED[a][e.task] ?? null, e.task === 'custom' ? sortName(a) : 'The network that comes with it'); place(0);
   };
   const stop = () => { const e = eng.current; if (e) e.run++; setTr(t => ({ ...t, on: false })); };
   // the cores to train on (#366): kept; during a training, from its next generation
@@ -502,7 +507,7 @@ const pick = <K extends string>(v: unknown, keys: readonly K[], what: string): K
 const netOf = (n: ArmNet | null) => n && { name: n.name ?? null, arm: n.arm ?? 'desk', task: n.task, control: n.control, h: n.h, inputs: n.inputs, weights: n.w.length, exam: n.exam ?? null };
 /**
  * What the bridge's `arm { fn, args }` can do here:
- *   arm { key }            the arm: desk or b601 (its networks come with it)
+ *   arm { key }            the arm: desk, b601 or aero (the B601 with a five-fingered hand, #372; its networks come with it)
  *   task { key }           the scenario: grab, tray, stack or custom (one's own, #365)
  *   scenario { spec? }     one's own scenario: { spec } put on the table (lib/arm/scenario.mjs's file); without, the one being edited, what is wrong with it and where each object goes
  *   mode { mode }          watch, hand or train (the tabs)

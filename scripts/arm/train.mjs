@@ -1,7 +1,8 @@
 // Train an arm network from the command line (#359): node scripts/arm/train.mjs [task=grab] [h=8] [control=hand]
 // [seed=1] [generations=200] [out.json] [roll=0] [from.json: a network to carry on from, of this scenario or another
 // (grown: what it is not shown yet starts at zero); or `hand`: the start written by hand for the tray and the stack]. On every core but one, 16 at most (CORES=n; worker threads).
-// ARM=b601: for the reBot Arm B601-RS (#361; a network carried on from keeps its own arm). A scenario of one's own (#365): its
+// ARM=b601: for the reBot Arm B601-RS (#361; a network carried on from keeps its own arm); ARM=aero: the same arm with the
+// Aero Hand (#372). A scenario of one's own (#365): its
 // file (a .json with kind armsim-scenario, as the page's editor writes it) in place of the task.
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';

@@ -672,6 +672,29 @@ file):
   B601's (`networks/b601-grab.json`, 17 of 20) was trained from it: the desk's file with `"arm": "b601"` added, carried on
   (`node scripts/arm/train.mjs grab 8 hand 2 150 out.json 0 that.json`; from nothing, two trainings reached 3 and 6 of 20 in
   200 generations, and it still fails three placements turned 35–50° to one side: its hand sweeps sideways at the table into them).
+- **The B601 with a five-fingered hand** (`aero`, #372): the **Aero Hand Open** (TetherIA, now Chestnut Robotics: open-source,
+  $314 as a kit) in place of the B601's gripper, from the model in Google DeepMind's MuJoCo Menagerie
+  (`tetheria_aero_hand_open/right_hand.xml`, Apache-2.0; the makers' paper is arXiv 2608.28578). `scripts/arm/aero-hand.mjs`
+  turns that file into `lib/arm/hands/aero.mjs` (its commit is in the header): 16 joints, 20 tendons (the cables over
+  their pulleys and the return springs), 7 motors (a cable for each finger, two for the thumb, its abduction), the links'
+  masses and inertias; the meshes left out (the page draws its bodies' boxes from the same file, `buildHand` in
+  `lib/arm/scene.mjs`). Ours: the cables' pull limited to its servos' (66 N: 0.59 N·m on a 9 mm spool; the Menagerie's has
+  none), the servos' speed (a cable's whole travel in 0.4 s: shut at once, the fingers slam and the cube squirts out), and
+  how it is held and driven (`AH` in core.mjs): palm down under the flange on a bracket, the fingers 15° below the level
+  along the hand's turn, its grip 4 cm along the fingers from the Menagerie's grasp point, as far down the flange's axis as
+  the gripper's (the same planar model and reach); one "shut" pulls the four fingers' cables and the thumb's and swings
+  the thumb in. Those were searched for with scripts driving every exam placement (pitch 0–45°, the thumb's preshape,
+  the grip's place). Hanging fingers down it can't take a cube: its thumb is too short to meet the fingertips. Its "gap"
+  (the input, "squeezing", "let go of") is the middle and ring fingers' curl as a gripper's opening (`width`: 0.1 open,
+  0 a fist, about 0.054 round a cube: the thumb's and index finger's tips end up nearly as near each other round a cube as
+  round nothing). Two rules are its own: it isn't "squeezing" until its order has reached the end of its travel
+  (`closing`: networks lifted as it started to shut and went off without the cube), and a cube held up to 2.5 cm higher
+  than its place is put there when let go (`held`: its fingertips curl under the cube and lift it into the palm, so it
+  can't be held down on its place; a gripper's must be within 8 mm). It can't stack: with fingertips under the cube, it
+  can't sit flat on another, and opening drags it off (no grip, preshape or shut tried stacked by script). Networks:
+  `aero-grab.json` (from the desk's grab network, 20 of 20), `aero-tray.json` (from the hand-written start, 20 of 20). One's
+  own scenarios start with its tray network: it puts a cube in a tray, but knocks the ones already there as it sets the next
+  beside them (Sort by colour by script: none of 10; a training from it: none in 10 generations).
 - **Scenarios** (`TASKS`): each says how many cubes, its jobs in order, its time limit and how many placements its exam
   has. `grab` (Pick up: lift the cube 15 cm and hold it half a second; 5 s, 20 placements), `tray` (Into the tray: pick
   it up and put it down in the tray; 8 s, 20) and `stack` (Stack four: the
@@ -756,7 +779,8 @@ file):
   (`lib/arm/load.mjs`). Node imports the package.
 - `lib/arm/networks/`: the networks the page starts with: `grab.json` (100 weights, 20 of 20), `tray.json` and
   `stack.json` (32 weights each, no hidden layer) for the desk arm, `b601-grab.json`, `b601-tray.json` and
-  `b601-stack.json` for the B601 (tray 20 of 20, stack 10 of 10); `sort.json` and `b601-sort.json`, what one's own scenario
+  `b601-stack.json` for the B601 (tray 20 of 20, stack 10 of 10), `aero-grab.json` and `aero-tray.json` for the B601 with the
+  hand (#372); `sort.json` and `b601-sort.json`, what one's own scenario
   starts with (#365: each arm's stack network trained on Sort by colour: 9 of 10 on the desk arm); a test takes their exams.
 - **Saved networks** (#362, `lib/arm/store.mjs`, table `arm_networks`; `components/arm-saved.tsx` beside the sim): signed in,
   the network on show is saved under a name, for its arm and scenario, with the exam as the page ran it (`{ done, of, time }`,

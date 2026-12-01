@@ -187,6 +187,12 @@ See README.md for the layout. Notes:
   written apart: a change of method there is not one here, and the other way round. MuJoCo reaches the page from
   `public/arm/vendor` (copied on install by `scripts/vendor-three.mjs`, as three.js for the car's sim), not through the
   bundler. Headless checks: the page's engine is `window.__arm` (`__arm.sim`, `__arm.training`, `__arm.pool`).
+  The B601 with a five-fingered hand (#372, `aero`): the Aero Hand Open from the MuJoCo Menagerie, written into
+  `lib/arm/hands/aero.mjs` by `scripts/arm/aero-hand.mjs` (don't edit that file: run the script; a change to it, to `AH` or
+  to the hand's own rules, `closing` and `held`, is a change of `aero-*.json`'s exams). Its joints follow the B601's six in
+  qpos (`nq` 22) and its motors the B601's six position orders (`aim`); the drawing (`buildHand`) reads the same file, and a
+  test holds its fingertips to MuJoCo's. Those two rules are the hand's alone (`A.closing?.`, `A.held ?? 0`): the other arms'
+  exams must not move.
   Scenarios of one's own (#365, `lib/arm/scenario.mjs`): core takes a scenario as a key of TASKS or a scenario's file
   (`taskOf`; a network's: `netTask`, `task: 'custom'` with its `scenario`), so anything that did `TASKS[task]` goes through
   `taskOf`. Core's cube figures became each object's (`IT[i]`: `hz`, `foot`, `wide`, `inn`, `innZ`, `touchGap`); the

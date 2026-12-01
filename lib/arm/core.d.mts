@@ -1,10 +1,12 @@
 import type { CompiledScenario, Item, Scenario } from './scenario.mjs';
-export type ArmKey = 'desk' | 'b601';
+export type ArmKey = 'desk' | 'b601' | 'aero';
 /** An arm (#361): its figures; q, yaw, width, aim, put, pose, body and tail are its own ways of standing and being driven (see core.mjs). */
 export interface ArmSpec {
   key: ArmKey; name: string; maker: string | null; about: string; S: number; R0: number; L1: number; L2: number; TL: number; speed: number[]; hand: number;
   lim: Record<'q0' | 'a1' | 'e', [number, number]> & { a2?: [number, number]; roll?: number }; home: number[]; floor: number; gripN: number; gap: [number, number]; nq: number;
   q(qpos: ArrayLike<number>): number[]; yaw(qpos: ArrayLike<number>): number; width(qpos: ArrayLike<number>): number;
+  /** a hand's (#372): how it is held on the arm's last joint */
+  mount?: { quat: number[]; pos: number[]; grip: number[]; flange: number[] };
 }
 export const ARMS: Record<ArmKey, ArmSpec>;
 export const ARM: ArmSpec;
@@ -22,7 +24,7 @@ export const SIZES: number[];
 export interface Placement { cubes: { r: number; a: number; yaw: number }[]; start?: 'cube'; stacked?: number }
 export interface ArmNet { kind?: string; name?: string; arm?: ArmKey; task: TaskKey | 'custom'; scenario?: Scenario; control: 'hand' | 'joints'; roll: boolean; inputs: string[]; h: number; w: number[]; generation?: number; generations?: number; exam?: { done: number; of: number; time: number } | null }
 /** q: the joints as the drawing turns them (the desk arm: base, shoulder, elbow, roll; wrist and half its own); the B601: j, its six joints, and open, a finger's travel. */
-export interface Pose { arm: ArmKey; q: number[]; grip: number[]; yaw: number; wrist?: number; half?: number; j?: number[]; open?: number; shut: boolean; cubes: { p: number[]; q: number[] }[]; now: number; tray: { x: number; z: number } | null; goal: number[] | null; stage: number; of: number; t: number; done: number | null;
+export interface Pose { arm: ArmKey; q: number[]; grip: number[]; yaw: number; wrist?: number; half?: number; j?: number[]; open?: number; hand?: number[]; shut: boolean; cubes: { p: number[]; q: number[] }[]; now: number; tray: { x: number; z: number } | null; goal: number[] | null; stage: number; of: number; t: number; done: number | null;
   items?: Item[]; trays?: { name: string; hex: number; x: number; z: number; w: number; d: number; turn: number }[]; into?: number | 'tray' | null }
 export interface Orders { joints?: number[]; hand?: number[]; world?: number[]; roll?: number; shut?: boolean }
 export interface ArmSim {

@@ -8,6 +8,8 @@ import { SiteFooter } from '@/components/site-footer';
 import { ArmSimView, type SharedArmNet } from '@/components/arm-sim';
 import { withBase } from '@/lib/base-path';
 import { ARM, ARMS, GRIP_N, INPUTS, TASKS, taskName, type TaskKey } from '@/lib/arm/core.mjs';
+import aeroGrab from '@/lib/arm/networks/aero-grab.json';
+import aeroTray from '@/lib/arm/networks/aero-tray.json';
 
 /** The page; shared: the saved network the link opened (app/arm/[id]/page.tsx), its maker's name as this visitor may see it. */
 export async function ArmPage({ shared = null }: { shared?: SharedArmNet | null }) {
@@ -23,7 +25,7 @@ export async function ArmPage({ shared = null }: { shared?: SharedArmNet | null 
         <p className="eyebrow text-tnn">Preview · a second simulator</p>
         <h1 className="display mt-3 max-w-4xl text-4xl text-balance sm:text-6xl">An arm that learns to grab.</h1>
         <p className="mt-4 max-w-3xl text-lg text-pretty text-muted-foreground">
-          The same idea as the cars, on a table: a network of about a hundred weights moves an arm, shuts its fingers on a cube and lifts it. Two arms: a desk arm, and a real one you can buy, Seeed Studio’s reBot Arm B601-RS.
+          The same idea as the cars, on a table: a network of about a hundred weights moves an arm, shuts its fingers on a cube and lifts it. Three arms: a desk arm, a real one you can buy, Seeed Studio’s reBot Arm B601-RS, and the same arm with a five-fingered hand.
           Nothing is glued. The cube is held by friction, and it slips when it is squeezed badly or swung too hard. The physics is MuJoCo, the simulator robot learning is done with.
         </p>
 
@@ -81,12 +83,18 @@ export async function ArmPage({ shared = null }: { shared?: SharedArmNet | null 
                 {' '}Its wrist bends at most 90°, so with the hand straight down the forearm can’t point up much: on a 12 cm riser, it reaches every cube and stacks four.
                 {' '}A network is trained for one arm; the desk arm’s, put on this one as it is, still picks up 13 of 20.
               </li>
+              <li>
+                <span className="font-medium text-foreground">The reBot Arm with the Aero Hand.</span> The same arm with a hand of five fingers instead of its gripper: the Aero Hand Open (TetherIA, now Chestnut Robotics; open-source, about $600 built), from the model in Google DeepMind’s MuJoCo Menagerie (<a className="underline underline-offset-2 hover:text-foreground" href="https://github.com/google-deepmind/mujoco_menagerie/tree/main/tetheria_aero_hand_open" rel="noopener noreferrer" target="_blank">tetheria_aero_hand_open</a>, Apache-2.0): its 16 joints, 7 motors pulling cables over pulleys, the springs that open it.
+                {' '}Its motors pull at most 66 N on a cable (about {ARMS.aero.gripN} N at a fingertip) and shut it in 0.4 s. It is held palm down and takes a cube from above, the thumb against the four fingers; one output shuts it all.
+                {' '}Its fingertips curl under what it holds, so it lets a cube go from up to 2.5 cm above its place (a gripper sets it down), and it can’t stack: a cube can’t sit flat on another with fingertips under it.
+                {' '}The networks that come with it pick up {aeroGrab.exam.done} of 20 and put {aeroTray.exam.done} of 20 in the tray.
+              </li>
               <li><span className="font-medium text-foreground">The scenarios.</span> {(Object.keys(TASKS) as TaskKey[]).map((k, i) => <span key={k}>{i > 0 && ' '}<span className="text-foreground">{TASKS[k].name}</span>: {TASKS[k].about.replace(/\.$/, '')} ({TASKS[k].limit} s, {TASKS[k].exam} placements).</span>)} <span className="text-foreground">Your own</span>: cubes, boxes, balls and cylinders of the sizes and colours you choose, trays where you want them, and rules for which goes where (“red → A”, “ball → B”).</li>
               <li><span className="font-medium text-foreground">The exam.</span> The score is how many placements it managed, then the time they took; a failed one counts its whole limit.</li>
               <li><span className="font-medium text-foreground">The same everywhere.</span> A network’s exam gives the same numbers in this browser and on a server, to the millisecond.</li>
             </ul>
             <p className="mt-5 rounded-xl border border-white/8 bg-white/3 px-4 py-3 text-sm text-muted-foreground">
-              This is a preview. Signed in, you can save the networks you train and load anyone’s; there is no leaderboard for the arm yet, and a trained network can also be downloaded as a file. A network comes with Pick up, for each arm; the other scenarios wait for one to be trained.
+              This is a preview. Signed in, you can save the networks you train and load anyone’s; there is no leaderboard for the arm yet, and a trained network can also be downloaded as a file. Networks come with the scenarios for each arm (the hand: Pick up and Into the tray), and one for your own scenarios.
             </p>
           </div>
         </section>

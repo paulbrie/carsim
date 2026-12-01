@@ -234,6 +234,66 @@ test('the B601 is drawn where its physics is: the drawing’s grip on core’s',
   sim.free();
 });
 
+// The B601 with a five-fingered hand (#372): the Menagerie's Aero Hand Open, palm down under the flange. It picks up and
+// puts in the tray (stacking, it can't: core.mjs says why), its "gap" is its fingers' curl, and it is drawn where it is.
+test('the B601 with the Aero Hand: the Menagerie’s hand on it, picking up and putting in the tray by hand, drawn where its physics is', async () => {
+  const A = ARMS.aero, xml = sceneXml(1, 'aero');
+  for (const s of ['right_index_mcp_flex', 'right_thumb_cmc_abd', 'if_tendon0', 'th_tendon2', 'forcerange="-66 66"', 'mass="1.9641"', 'actuatorfrcrange="-36 36"']) assert.ok(xml.includes(s), s);
+  assert.doesNotMatch(xml, /mesh=|material=/, 'no meshes in the physics');
+  const model = M.MjModel.from_xml_string(xml), data = new M.MjData(model);
+  assert.equal(model.nq, A.nq + 7, 'the arm\'s six joints, the hand\'s sixteen, then the cube');
+  assert.equal(model.nu, 6 + 7 + 6, 'the arm\'s motors, the hand\'s seven, the arm\'s speed orders');
+  // the same reach as the B601's own gripper: the planar model is where MuJoCo puts the grip, to 2 mm
+  for (const [r, y, a] of [[0.25, 0.03, 0.4], [0.4, 0.2, -1]]) {
+    const q = joints(r, y, a, A), sim = createArm(M, { arm: 'aero', at: { cubes: [{ r: 0.3, a: -2.5, yaw: 0 }] } });
+    for (let i = 0; i < 4; i++) sim.qt[i] = q[i];
+    for (let i = 0; i < 240; i++) sim.act({});
+    const p = sim.pose().grip, want = reach(q, A);
+    assert.ok(Math.hypot(p[0] - want.x, p[1] - want.y, p[2] - want.z) < 0.002, `${r} ${y} ${a}: ${p.map(v => v.toFixed(3))} against ${[want.x, want.y, want.z].map(v => v.toFixed(3))}`);
+    sim.free();
+  }
+  for (const task of ['grab', 'tray']) {
+    const goes = examPlacements(task).slice(0, 8).map(at => byHand(task, at, 'aero'));
+    assert.equal(goes.filter(g => g.done != null).length, 8, `${task} by hand with the five fingers (${goes.map(g => g.stage).join('')})`);
+  }
+  // its gap, as a gripper's: open, shut on nothing, shut on a cube (what "squeezing" and "let go of" are read from)
+  const sim = createArm(M, { arm: 'aero', at: { cubes: [{ r: 0.3, a: 0.5, yaw: 0 }] } }), c = sim.pose().cubes[0].p;
+  assert.ok(Math.abs(sim.gap() - 0.1) < 0.005, `open: ${sim.gap()}`);
+  for (let i = 0; i < 60; i++) sim.act({ shut: true });
+  assert.ok(sim.gap() < 0.005, `shut on nothing: ${sim.gap()}`);
+  go(sim, [c[0], 0.15, c[2]], false, 1.5); go(sim, c, false, 1); go(sim, c, true, 0.5);
+  assert.ok(sim.gap() > 0.03 && sim.gap() < 0.08 && sim.grasp().touch, `shut on the cube: ${sim.gap()}`);
+  // drawn where it is: the grip, and every finger's last link, against MuJoCo's own bodies
+  go(sim, [c[0], 0.2, c[2]], true, 1); for (let i = 0; i < 60; i++) sim.act({ shut: true, roll: 0.3 });
+  for (let i = 0; i < 30; i++) sim.act({ shut: true });
+  const p = sim.pose();
+  sim.free();
+  const THREE = await import('three'), { buildB601 } = await import('../lib/arm/scene.mjs');
+  const mat = () => new THREE.MeshBasicMaterial(), mesh = (geo, m, parent) => { const x = new THREE.Mesh(geo, m); parent.add(x); return x; };
+  const d = buildB601(THREE, mesh, mat, mat(), { hand: true }), scene = new THREE.Scene(); scene.add(d.root);
+  d.pose(p.j, 0, p.hand); scene.updateMatrixWorld(true);
+  const g = d.grip.getWorldPosition(new THREE.Vector3());
+  assert.ok(Math.hypot(g.x - p.grip[0], g.y - p.grip[1], g.z - p.grip[2]) < 1e-4, `grip ${g.toArray().map(v => v.toFixed(4))} against ${p.grip.map(v => v.toFixed(4))}`);
+  [...p.j, ...p.hand].forEach((v, i) => { data.qpos[i] = v; });
+  M.mj_forward(model, data);
+  for (const name of ['right_index_distal_link', 'right_middle_distal_link', 'right_pinky_distal_link', 'right_thumb_distal_link']) {
+    const b = M.mj_name2id(model, M.mjtObj.mjOBJ_BODY.value, name), x = data.xpos.subarray(3 * b, 3 * b + 3), want = [x[0], x[2], -x[1]];
+    const at = d.root.getObjectByName(name).getWorldPosition(new THREE.Vector3());
+    assert.ok(Math.hypot(at.x - want[0], at.y - want[1], at.z - want[2]) < 1e-4, `${name}: ${at.toArray().map(v => v.toFixed(4))} against ${want.map(v => v.toFixed(4))}`);
+  }
+  data.delete?.(); model.delete?.();
+});
+
+test('the networks that come with the hand pass their exams as their files say: Pick up and Into the tray', () => {
+  for (const [file, least] of [['aero-grab', 19], ['aero-tray', 19]]) {
+    const net = JSON.parse(readFileSync(new URL(`../lib/arm/networks/${file}.json`, import.meta.url), 'utf8'));
+    assert.equal(net.arm, 'aero'); assert.equal(notNet(net), null);
+    const x = exam(M, net);
+    assert.deepEqual({ done: x.done, of: x.of, time: x.time }, net.exam, file);
+    assert.ok(x.done >= least, `${file}: ${x.done} of ${x.of}`);
+  }
+});
+
 // The same in every engine (#359): Math.sin and the like are each engine's own (Chrome 159 and Node 24 differ in the last
 // digit, and an exam came out 0.05 s apart), so what a drive is made of uses lib/arm/math.mjs, built from + − × ÷ and sqrt.
 test('the arm’s own sin, cos, tanh, atan2, acos, log and hypot: Node’s to the last digit, and the same numbers as when they were written', async () => {

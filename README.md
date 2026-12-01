@@ -247,8 +247,9 @@ What the wheels raise (#367, `scripts/patches/smoke.py`, the code in `smoke-bloc
 - **Dust** on sand and earth (a little on the road), by the speed and the slip, less on packed ground and from a light wheel.
 - **Thrown ground**: the way the tread moves over the ground. A wheel that spins throws it back and up, 11° to 57° up at
   0.3 to 0.6 of the tread's speed on top of the car's own; a locked one pushes it ahead; a slide sends a sheet of it
-  sideways. Sand flies as grains, earth (cohesive) as clods that hop once where they land; a landing may raise a puff.
-- **Spray**: the coarse cloud of that sheet, which flies with it and falls back within a second.
+  sideways. Sand flies as grains; a landing may raise a puff. Earth (cohesive) throws nothing, its dust alone: the clods it
+  threw looked wrong (#370).
+- **Spray**: the coarse cloud of that sheet of sand, which flies with it and falls back within a second.
 
 Every car raises them: ours, the autopilot's rival, the bots (by their speed, and their slide when knocked), the other
 players in a race (from their state as it is: speed, the driven wheels' turning, and their skid marks for the smoke:

@@ -224,6 +224,7 @@ See README.md for the layout. Notes:
   through `drawParticles` (each frame, after the camera: sorted far to near, the light taken from `sun` and `hemi` as the
   weather set them): a new weather needs nothing there. The particles are a picture only: nothing in the physics, the
   autopilot's tries or a race may read them, and they may use `Math.random`.
+  Earth throws no ground, neither clods nor spray, only its dust (#370: Paul found its clods ugly): don't bring them back.
 - Car damage is deterministic on purpose: a hit `[cx, cy, cz, dx, dy, dz, vn, kind]` gives the same dents on
   every copy of a car, which is how the other players see ours. Keep `dentBody` / `contactOn` /
   `shedParts` free of `Math.random` (flying debris's velocity may be random: it is not replayed).

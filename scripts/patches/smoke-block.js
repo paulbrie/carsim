@@ -3,9 +3,9 @@
    DUST, TIRE SMOKE & THROWN GROUND (#367)
    Four kinds of particle in one ring (the oldest is written over):
      dust   fine, the ground's colour: left in the air, taken by the wind, spreading as it thins
-     clod   thrown ground: sand grains or clods of earth on their own flight, till they land
+     clod   thrown ground: grains of sand on their own flight, till they land (earth throws none: its dust alone, #370)
      smoke  burnt rubber off a tire that slides on asphalt or a bridge's deck: hot, so it rises as it spreads
-     spray  the coarse cloud of a thrown sheet of sand or earth: it flies with the clods and falls back
+     spray  the coarse cloud of a thrown sheet of sand: it flies with the grains and falls back
    Drawn as one mesh of quads facing the camera, sorted back to front each frame (drawParticles): puffs of noise that
    break up as they age, lit by the weather's sun and sky, fading into the ground under them instead of being cut by
    it, each with its own colour (the ground its wheel was on).
@@ -14,7 +14,7 @@ const MAXP = 8000, P_DUST = 0, P_CLOD = 1, P_SMOKE = 2, P_SPRAY = 3;
 const pPos = new Float32Array(MAXP * 3), pVel = new Float32Array(MAXP * 3), pCol = new Float32Array(MAXP * 3);
 const pAge = new Float32Array(MAXP), pLife = new Float32Array(MAXP), pSize = new Float32Array(MAXP), pBase = new Float32Array(MAXP);
 const pAlpha = new Float32Array(MAXP), pA0 = new Float32Array(MAXP), pRot = new Float32Array(MAXP), pSpin = new Float32Array(MAXP);
-const pGnd = new Float32Array(MAXP), pSeed = new Float32Array(MAXP), pKind = new Uint8Array(MAXP), pAux = new Uint8Array(MAXP);
+const pGnd = new Float32Array(MAXP), pSeed = new Float32Array(MAXP), pKind = new Uint8Array(MAXP);
 let pNext = 0, pLive = 0, pTick = 0;
 // what is sent to the GPU: the live ones, in drawing order
 const pIA = new Float32Array(MAXP * 4), pIB = new Float32Array(MAXP * 4), pIC = new Float32Array(MAXP * 4), pID = new Float32Array(MAXP * 4);
@@ -95,12 +95,12 @@ const points = new THREE.Mesh(pGeo, pMat);
 points.frustumCulled = false; points.renderOrder = 3; points.visible = false;
 scene.add(points);
 
-function emit(kind, x, y, z, vx, vy, vz, life, size, alpha, r, g, b, aux = 0) {
+function emit(kind, x, y, z, vx, vy, vz, life, size, alpha, r, g, b) {
   const i = pNext; pNext = (pNext + 1) % MAXP;
   if (pLife[i] <= 0) pLive++;
   const o = i * 3;
   pPos[o] = x; pPos[o + 1] = y; pPos[o + 2] = z; pVel[o] = vx; pVel[o + 1] = vy; pVel[o + 2] = vz; pCol[o] = r; pCol[o + 1] = g; pCol[o + 2] = b;
-  pAge[i] = 0; pLife[i] = life; pBase[i] = size; pSize[i] = size; pA0[i] = alpha; pAlpha[i] = 0; pKind[i] = kind; pAux[i] = aux;
+  pAge[i] = 0; pLife[i] = life; pBase[i] = size; pSize[i] = size; pA0[i] = alpha; pAlpha[i] = 0; pKind[i] = kind;
   pRot[i] = Math.random() * 6.283; pSpin[i] = (Math.random() - 0.5) * (kind === P_CLOD ? 0 : 1.1); pSeed[i] = Math.random(); pGnd[i] = y - 0.12;
 }
 const wind = new THREE.Vector3(1.4, 0, 0.5);
@@ -120,13 +120,9 @@ function updateParticles(dt) {
       if (pVel[o + 1] < 0) {
         const g = fxGround(pPos[o], pPos[o + 2], pPos[o + 1]);
         if (pPos[o + 1] < g) {
-          if (pAux[i] > 0 && pVel[o + 1] < -2.5) {          // a clod of earth: one more hop, slower
-            pAux[i]--; pPos[o + 1] = g + 0.01; pVel[o + 1] *= -0.26; pVel[o] *= 0.5; pVel[o + 2] *= 0.5;
-          } else {
-            pLife[i] = 0; pAlpha[i] = 0; pLive--;
-            if (Math.random() < 0.22) emit(P_DUST, pPos[o], g + 0.1, pPos[o + 2], pVel[o] * 0.15, 0.3, pVel[o + 2] * 0.15, 0.9 + Math.random() * 0.8, 0.14 + pBase[i] * 2, 0.2,
-              Math.min(1, pCol[o] * 1.25), Math.min(1, pCol[o + 1] * 1.25), Math.min(1, pCol[o + 2] * 1.25));
-          }
+          pLife[i] = 0; pAlpha[i] = 0; pLive--;
+          if (Math.random() < 0.22) emit(P_DUST, pPos[o], g + 0.1, pPos[o + 2], pVel[o] * 0.15, 0.3, pVel[o + 2] * 0.15, 0.9 + Math.random() * 0.8, 0.14 + pBase[i] * 2, 0.2,
+            Math.min(1, pCol[o] * 1.25), Math.min(1, pCol[o + 1] * 1.25), Math.min(1, pCol[o + 2] * 1.25));
         }
       }
       continue;
@@ -191,7 +187,8 @@ function clearParticles() { pLife.fill(0); pAlpha.fill(0); pLive = 0; }
    On hard ground a sliding tire heats (in a third of a second) and smokes, more the faster it slides and the more it
    carries; on loose ground it raises dust by its speed and its slip, and throws the ground the way its tread moves over
    it: back and up off a spinning wheel (from 11° to 57° up, at up to 0.6 of the tread's speed, on top of the car's
-   own), ahead of a locked one, to the side from a slide. Sand flies as grains in a sheet, earth as clods that hop once. */
+   own), ahead of a locked one, to the side from a slide. Sand flies as grains in a sheet; earth (cohesive) throws nothing,
+   its dust alone (#370: the clods it threw looked wrong). */
 const FX = { x: 0, y: 0, z: 0, fx: 0, fz: 1, vx: 0, vy: 0, vz: 0, wr: 0, load: 0, rest: 4000, surf: null, hard: false, deck: false, loose: 1, R: 0.33, k: 1, slide: -1 };
 const FX_FAR2 = 170 * 170, fxStates = new WeakMap(), fxT = [0, 0, 0], fxV = new THREE.Vector3(), fxF = new THREE.Vector3();
 const fxSt = W => fxStates.get(W) || (fxStates.set(W, { d: 0, c: 0, s: 0, p: 0, heat: 0 }), fxStates.get(W));   // a wheel's own: what it owes of each kind, its tread's heat
@@ -224,10 +221,10 @@ function wheelFx(st, dt) {
     emit(P_DUST, F.x + fxR() * 0.4, F.y + 0.12, F.z + fxR() * 0.4, F.vx * 0.35 - F.fx * ov + lx * 0.2 + fxR(), 0.5 + Math.random() * 1.2, F.vz * 0.35 - F.fz * ov + lz * 0.2 + fxR(),
       1.7 + Math.random() * 1.9, 0.26 + Math.random() * 0.24, 0.34, D[0] * c, D[1] * c, D[2] * c);
   }
-  if (F.hard || !SF.roostK || slipSpeed <= 1.2) { st.c = st.p = 0; return; }
+  if (F.hard || !SF.roostK || SF.coh > 3000 || slipSpeed <= 1.2) { st.c = st.p = 0; return; }   // (cohesive ground, earth: its dust alone, #370)
   // ---- thrown ground: off the tread that spins, or pushed by the tire that slides
-  const rate = Math.min((slipSpeed - 1.2) * 22 * F.loose * k * Math.min(1, F.load / 600) * SF.roostK, 260) * dt, clods = SF.coh > 3000;   // (cohesive ground comes off in clods)
-  st.c = Math.min(st.c + rate * (clods ? 1.7 : 1), 12); st.p = Math.min(st.p + rate * (clods ? 0.35 : 0.3), 6);
+  const rate = Math.min((slipSpeed - 1.2) * 22 * F.loose * k * Math.min(1, F.load / 600) * SF.roostK, 260) * dt;
+  st.c = Math.min(st.c + rate, 12); st.p = Math.min(st.p + rate * 0.3, 6);
   const under = spin > 0 ? 0 : vLong - F.wr, px = F.fx * under + lx, pz = F.fz * under + lz, pm = Math.hypot(px, pz), C0 = SF.color;
   const fling = () => {
     if (Math.random() * (spin + pm * 0.6) < spin) {
@@ -239,15 +236,15 @@ function wheelFx(st, dt) {
   };
   while (st.c >= 1) {
     st.c--;
-    const off = fling() ? R * 0.4 : 0, r = Math.random(), c = clods ? 0.6 + 0.3 * Math.random() : 0.7 + 0.2 * Math.random();
+    const off = fling() ? R * 0.4 : 0, r = Math.random(), c = 0.7 + 0.2 * Math.random();
     emit(P_CLOD, F.x + fxR() * 0.3 + bx * off, F.y + 0.08 + Math.random() * 0.1, F.z + fxR() * 0.3 + bz * off, fxT[0], fxT[1], fxT[2],
-      2.4, clods ? 0.014 + 0.042 * r * r * r : 0.008 + 0.016 * r * r, clods ? 0.95 : 0.8, C0[0] * c, C0[1] * c, C0[2] * c, clods ? 1 : 0);
+      2.4, 0.008 + 0.016 * r * r, 0.8, C0[0] * c, C0[1] * c, C0[2] * c);
   }
   while (st.p >= 1) {
     st.p--;
     fling(); const e = 0.55 + 0.3 * Math.random(), c = 0.9 + 0.15 * Math.random();
     emit(P_SPRAY, F.x + fxR() * 0.3, F.y + 0.15, F.z + fxR() * 0.3, fxT[0] * e, fxT[1] * e, fxT[2] * e,
-      0.7 + 0.6 * Math.random(), 0.15 + 0.15 * Math.random(), clods ? 0.3 : 0.42, lerp(D[0], C0[0], 0.3) * c, lerp(D[1], C0[1], 0.3) * c, lerp(D[2], C0[2], 0.3) * c);
+      0.7 + 0.6 * Math.random(), 0.15 + 0.15 * Math.random(), 0.42, lerp(D[0], C0[0], 0.3) * c, lerp(D[1], C0[1], 0.3) * c, lerp(D[2], C0[2], 0.3) * c);
   }
 }
 // a whole car's wheels, as the physics left them (ours; the autopilot's rival, kept aside in its own state)

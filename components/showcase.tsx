@@ -8,7 +8,7 @@ import { GROUNDS, VEHICLES } from '@/lib/race/shared.mjs';
 import type { Board, BoardRow, Track } from '@/lib/showcase/store.mjs';
 
 export const carName = (key: string) => VEHICLES.find(v => v.key === key)?.name ?? key;
-export const groundLabel = (key: string) => GROUNDS.find(g => g.key === key)?.name ?? key;
+export const groundLabel = (key: string) => GROUNDS.find(g => g.key === key)?.name ?? key.charAt(0).toUpperCase() + key.slice(1);   // (a network's 'sand', #373)
 
 export function SideTag({ side, className }: { side: 'human' | 'tnn'; className?: string }) {
   return (

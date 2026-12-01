@@ -2,7 +2,7 @@
 
 **Human drivers against tiny neural networks**, on the same simulated cars and tracks (https://carsim.paulbrie.com).
 A person can just drive, drive and build networks, or just build networks: both sides use the same vehicle sim.
-Drive alone with no account; sign in with Google to race up to eight drivers in a room (fifteen cars, sand, earth or
+Drive alone with no account; sign in with Google to race up to eight drivers in a room (fifteen cars, earth or
 road, the figure-8 or a map the super admin made) and to save a network on the server. The best lap of each side,
 car by car and track by track, is the leaderboard.
 
@@ -113,7 +113,7 @@ Besides waypoints, bridges, terrain brushes and ground paint, the SHAPE section 
   opens only as far as that allows. The info line shows the tightest corner; **Undo smoothing**
   puts the waypoints back.
 - **Banking** (off–25°): the ground under each bend tilts toward its inside, at the angle a car
-  needs at the ground's cornering speed (sand 14, earth 18, road 24 m/s; tan θ = v²/gR), capped by
+  needs at the ground's cornering speed (earth 18, road 24 m/s; tan θ = v²/gR), capped by
   the slider, eased in and out over ~25 m, flat near bridges and crossings, and blended back into the
   dunes 9–16 m out. The physics feels it, and the bots' speed plan counts it. Saved with the course
   (and in Export), with its own best laps.
@@ -357,14 +357,14 @@ aside and comes back after it; opened over a drawer, it has the sim close it (`{
 
 ## Grounds
 
-Each ground has its own landscape (`scripts/patches/grounds.py`). **Sand**: the dunes, slip faces and
-all. **Earth**: a firm-earth countryside instead: broad rolling hills (about 15% at the steepest, no slip
+There are two grounds, Earth and Road (#373 took Sand away: a course, room, link or saved setting that still says sand
+is on earth, `scripts/patches/nosand.py`; sand is left as a surface the course editor can paint in patches, and the
+dunes' landscape is no longer built). Each has its landscape (`scripts/patches/grounds.py`). **Earth**: a firm-earth countryside: broad rolling hills (about 15% at the steepest, no slip
 faces), patched with dry grass that stops at the course's verges and wears off where wheels pack the
 ground; a cooler haze than the desert's dust. **Road**: tarmac through the same countryside, with earth
-verges (off the road the ground is earth, not sand). The tarmac is 12 m wide: two 4.5 m lanes between
+verges. The tarmac is 12 m wide: two 4.5 m lanes between
 the edge lines and 1.5 m shoulders; on the road the bridges' decks, ramps and cuttings are as wide.
-Switching between sand and the other two rebuilds the world (other hills), as switching the road on or
-off already did.
+Switching the road on or off rebuilds the world.
 
 ## The TNN lab (the autopilot): a tiny network that learns to drive (I)
 
@@ -410,7 +410,7 @@ The server keeps 2000 generations of the current chart (and a training up to 512
   tarmac's on road, the gate posts' off it), 5 edge rays (feelers at ±60°, ±30° and ahead: how far until they
   leave the course, up to 40 m, drawn on the track), its sideways speed, its wheels' slip (the front pair's and the rear
   pair's slip ratio: + spinning, − locking), its wheels' sinkage (the deepest:
-  digging in on sand), its tilt (roll and pitch: about to roll over), the g (forward and sideways acceleration,
+  digging in), its tilt (roll and pitch: about to roll over), the g (forward and sideways acceleration,
   smoothed over 0.1 s); and a third output, the handbrake (on
   above 0). Each set is a network and a training of its own (`AI_INPUTS`, `aiSetInputs`); a set not trained yet
   starts from the one it was changed from, the new inputs' (and a new handbrake's) weights at nothing, so it drives as
@@ -583,7 +583,7 @@ The server keeps 2000 generations of the current chart (and a training up to 512
   flash used to be hidden behind the panel, so training seemed to stop for no reason).
 - **In a hidden tab** (another tab in front, the window minimised) training goes on: the browser sends no
   animation frames then, so a message loop drives it until the tab shows again (`aiBgKick`, #323).
-- **How long:** on the figure-8 on sand with the buggy, two runs from scratch first lapped at generations 11
+- **How long:** on the figure-8 on sand with the buggy (when there was a sand ground, before #373), two runs from scratch first lapped at generations 11
   and 13 (about 1–1.5 minutes of computing in headless Chrome), then got quicker (55.8 s).
 - Without the pace note, or with bearings in radians (a hairpin's jumps from +180° to −180°), or always
   starting from the start line, it never got past the first sharp bend.
@@ -845,7 +845,7 @@ guests never are). Only the super admin can create, edit and delete maps; anyone
   *Export course* file), copy, delete, open in the editor. The figure-8 is built in: editable, not deletable.
 - **`/maps/[id]`**: the sim in edit mode (`/sim/index.html?edit=1`) on its course editor, with the
   map's course and nothing saved in the browser; *Save* (or Ctrl/Cmd+S) puts the course on the
-  server. E drives the course to try it, and back. **Test on** (Sand / Earth / Road, or G while
+  server. E drives the course to try it, and back. **Test on** (Earth / Road, or G while
   driving) tries it on each ground a race can be on, a banked course rebuilt for that ground's
   cornering speed. The ground isn't something to save: in a race the host picks it (the map keeps
   the last one tried, for the editor to open on).

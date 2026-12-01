@@ -117,8 +117,8 @@ const SURFACES = {
   // dry asphalt: rigid (no sinkage, no ruts), peak grip ~1.0 at small slip, about 20 % less once the tire slides
   asphalt: { name: 'Asphalt', k: 4e8, kComp: 0, tanPhi: 1.15, tanPhiComp: 0, coh: 0, dig: 0, rc: 0, color: [0.17, 0.17, 0.18], dust: [0.45, 0.43, 0.41], dustK: 0.05, roostK: 0, bump: 0, rut: 0, rigid: true, s0: 0.05, a0: 0.075, slide: 0.15 },
 };
-const BASES = ['sand', 'earth'];
-let SURF = SURFACES.sand;
+const BASES = ['earth'];                                     // (#373) no sand ground: a course that says sand is on earth
+let SURF = SURFACES.earth;
 let ROAD = false;                                   // road mode: the racing line is paved
 const ROAD_HALF = 6;                                // half-width of the paved road: two 4.5 m lanes and 1.5 m shoulders (#308)
 const RM = new Uint8Array(V * V);                   // 1 where the course is paved in road mode
@@ -1742,7 +1742,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyX') { if (VEH.aids) { car.aids = !car.aids; flash(`Traction control and ABS ${car.aids ? 'on' : 'off'}`, '#fff', 1.6); } else flash('The buggy has no driver aids', '#fff', 1.5); }
   if (e.code === 'KeyR' || (e.code === 'Enter' && car.wrecked)) { if (car.wrecked) repairCar(); respawn(); }
   if (e.code === 'KeyT') restartRun();
-  if (e.code === 'KeyG') { setSurface(ROAD ? 'sand' : SURF === SURFACES.sand ? 'earth' : 'road'); flash(`Ground: ${groundName()}`, '#fff', 1.5); }
+  if (e.code === 'KeyG') { setSurface(ROAD ? 'earth' : 'road'); flash(`Ground: ${groundName()}`, '#fff', 1.5); }
   if (e.code === 'KeyC') nextCam();
   if (e.code === 'KeyH') document.getElementById('help').style.display = document.getElementById('help').style.display === 'none' ? '' : 'none';
   startAudio();
@@ -2207,16 +2207,16 @@ const gradeOf = v => { const g = Math.round(+v || 0); return g > 0 ? clamp(g, 3,
 // even-grade sections: [first, last] waypoint indices (the road between them at one grade), at most 40
 const evenOf = v => Array.isArray(v) ? v.filter(r => Array.isArray(r) && r.length === 2 && r.every(i => Number.isInteger(i) && i >= 0) && r[0] !== r[1]).slice(0, 40).map(r => [r[0], r[1]]) : [];       // %, the editor's Level the road slider
 const DEFAULT_WP = (() => { const a = []; for (let i = 0; i < 16; i++) { const t = (i + 0.5) / 16 * TAU; a.push([+(118 * Math.sin(t)).toFixed(1), +(62 * Math.sin(2 * t)).toFixed(1)]); } return a; })();
-let COURSE = { wp: DEFAULT_WP.map(p => p.slice()), ops: [], base: 'sand', bridges: [], noBridge: [] };
+let COURSE = { wp: DEFAULT_WP.map(p => p.slice()), ops: [], base: 'earth', bridges: [], noBridge: [] };
 try {
   const c = JSON.parse(localStorage.getItem('sandbuggy.course') || 'null');
-  if (c && Array.isArray(c.wp) && c.wp.length >= 3) COURSE = { wp: c.wp, bank: bankOf(c.bank), level: levelOf(c.level), even: evenOf(c.even), grade: gradeOf(c.grade), ops: Array.isArray(c.ops) ? c.ops : [], base: BASES.includes(c.base) ? c.base : 'sand', road: !!c.road, bridges: Array.isArray(c.bridges) ? c.bridges.filter(b => b && isFinite(b.x) && isFinite(b.z)).map(b => ({ x: +b.x, z: +b.z })) : [], noBridge: Array.isArray(c.noBridge) ? c.noBridge.filter(b => b && isFinite(b.x) && isFinite(b.z)).map(b => ({ x: +b.x, z: +b.z })) : [] };
+  if (c && Array.isArray(c.wp) && c.wp.length >= 3) COURSE = { wp: c.wp, bank: bankOf(c.bank), level: levelOf(c.level), even: evenOf(c.even), grade: gradeOf(c.grade), ops: Array.isArray(c.ops) ? c.ops : [], base: 'earth', road: !!c.road, bridges: Array.isArray(c.bridges) ? c.bridges.filter(b => b && isFinite(b.x) && isFinite(b.z)).map(b => ({ x: +b.x, z: +b.z })) : [], noBridge: Array.isArray(c.noBridge) ? c.noBridge.filter(b => b && isFinite(b.x) && isFinite(b.z)).map(b => ({ x: +b.x, z: +b.z })) : [] };
   else { const sv = localStorage.getItem('sandbuggy.surface'); if (BASES.includes(sv)) COURSE.base = sv; if (sv === 'road') COURSE.road = true; }
 } catch (e) { }
 if (MP.on || MP.edit) {
   const pc = mpParentCourse();
   MP.courseKey = pc?.key ?? null;
-  COURSE = mpCourseFrom(pc?.course, MP.on ? MPQ.get('ground') || 'sand' : null);
+  COURSE = mpCourseFrom(pc?.course, MP.on ? MPQ.get('ground') || 'earth' : null);
 }
 if (COURSE.road) COURSE.base = 'earth';                      // the road runs through the countryside (#308)
 SURF = SURFACES[COURSE.base]; ROAD = !!COURSE.road;
@@ -3032,7 +3032,7 @@ const HINTS = {
   raise: 'Hold the left button to raise the ground.', lower: 'Hold the left button to dig the ground down.',
   flatten: 'Hold to level the ground to the height where you first clicked.', smooth: 'Hold to soften bumps and ridges.',
   bridge: 'Click the course to add a bridge. Where the course crosses itself, click the branch that should go over; anywhere else you get a low bridge over a dug wash. Click a bridge (blue marker) to remove it; a crossing without a bridge is a flat junction.',
-  sand: 'Paint soft sand.', earth: 'Paint firm earth.', road: 'Paint asphalt (rigid, high grip). Flatten the ground first for a smooth road.', erase: 'Paint back to the base ground (Sand / Earth / Road from G).',
+  sand: 'Paint soft sand.', earth: 'Paint firm earth.', road: 'Paint asphalt (rigid, high grip). Flatten the ground first for a smooth road.', erase: 'Paint back to the base ground (Earth / Road from G).',
 };
 function setTool(t) { ed.tool = t; edEl.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); edHint.textContent = HINTS[t] + '  Right-drag to rotate the view, Shift+right-drag to pan, wheel to zoom.'; brushRing.visible = t !== 'wp' && t !== 'bridge'; }
 edEl.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
@@ -3050,7 +3050,7 @@ document.getElementById('eFile').addEventListener('change', async e => {
   try {
     const c = JSON.parse(await e.target.files[0].text());
     if (!Array.isArray(c.wp) || c.wp.length < 3) throw new Error('no waypoints');
-    COURSE = { wp: c.wp.map(([x, z]) => [+x, +z]), bank: bankOf(c.bank), level: levelOf(c.level), even: evenOf(c.even), grade: gradeOf(c.grade), ops: Array.isArray(c.ops) ? c.ops : [], base: BASES.includes(c.base) ? c.base : 'sand', road: !!c.road, bridges: Array.isArray(c.bridges) ? c.bridges.filter(b => b && isFinite(b.x) && isFinite(b.z)).map(b => ({ x: +b.x, z: +b.z })) : [], noBridge: Array.isArray(c.noBridge) ? c.noBridge.filter(b => b && isFinite(b.x) && isFinite(b.z)).map(b => ({ x: +b.x, z: +b.z })) : [] }; ROAD = COURSE.road;
+    COURSE = { wp: c.wp.map(([x, z]) => [+x, +z]), bank: bankOf(c.bank), level: levelOf(c.level), even: evenOf(c.even), grade: gradeOf(c.grade), ops: Array.isArray(c.ops) ? c.ops : [], base: 'earth', road: !!c.road, bridges: Array.isArray(c.bridges) ? c.bridges.filter(b => b && isFinite(b.x) && isFinite(b.z)).map(b => ({ x: +b.x, z: +b.z })) : [], noBridge: Array.isArray(c.noBridge) ? c.noBridge.filter(b => b && isFinite(b.x) && isFinite(b.z)).map(b => ({ x: +b.x, z: +b.z })) : [] }; ROAD = COURSE.road;
     if (ROAD) COURSE.base = 'earth'; SURF = SURFACES[COURSE.base];
     ed.wpDirty = true; updatePreview(); flash('Course imported', '#7dff9a', 2);
   } catch (err) { flash('Could not read that course file', '#ff8a7a', 2.5); }
@@ -5694,14 +5694,14 @@ function syncVisual() {
   sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 80);
 }
 
-// 'sand' / 'earth' = off-road course on that ground (the dunes / the countryside); 'road' = the course is paved,
-// through the countryside. Another landscape or road bed rebuilds the world: true when it did.
+// 'earth' = an off-road course through the countryside; 'road' = the course is paved, through the countryside. There
+// is no sand ground (#373): any other name is earth. Another landscape or road bed rebuilds the world: true when it did.
 function setSurface(name) {
   const road = name === 'road';
-  SURF = road ? SURFACES.earth : SURFACES[name] || SURFACES.sand;
-  const changed = road !== ROAD || (road || SURF === SURFACES.earth) !== COUNTRY;
+  SURF = SURFACES.earth;
+  const changed = road !== ROAD || !COUNTRY;
   ROAD = road; COURSE.road = road;
-  COURSE.base = SURF === SURFACES.earth ? 'earth' : 'sand'; saveCourse();
+  COURSE.base = 'earth'; saveCourse();
   if (!MP.on && !MP.edit) try { localStorage.setItem('sandbuggy.surface', road ? 'road' : COURSE.base); } catch (e) { }
   if (changed && TRACK.gates[0].posts) { clearSkids(); regenerateWorld(); return true; }   // other hills, or the road bed graded differently
   for (const ch of chunks.values()) ch.update();
@@ -5725,7 +5725,8 @@ async function aiPreviewStart(id) {
     if (!r.ok || !b.network) throw new Error(b.error || `${r.status} ${r.statusText}`);
     const n = b.network;
     // its ground and car, then its track (the room map with its course; it learnt nothing else)
-    if (['sand', 'earth', 'road'].includes(n.ground) && n.ground !== (ROAD ? 'road' : COURSE.base)) setSurface(n.ground);
+    const ng = n.ground === 'road' ? 'road' : 'earth';             // (#373) one trained on sand drives on earth
+    if (ng !== (ROAD ? 'road' : COURSE.base)) setSurface(ng);
     if (VEHICLE_LIST[n.vehicle] && n.vehicle !== VEH.key) switchVehicle(n.vehicle);
     for (let k = 0; !TRK.list && k < 100; k++) await new Promise(res => setTimeout(res, 100));
     const t = TRK.list?.find(x => x.key === n.course) || null, own = !t, at = t || TRK.list?.find(x => x.id === 'figure-8');
@@ -5835,7 +5836,7 @@ function trkCourse(c) {
   const C = c && Array.isArray(c.wp) && c.wp.length >= 3
     ? { wp: c.wp.map(([x, z]) => [+x, +z]), bank: bankOf(c.bank), level: levelOf(c.level), even: evenOf(c.even), grade: gradeOf(c.grade), ops: Array.isArray(c.ops) ? c.ops : [], bridges: pts(c.bridges), noBridge: pts(c.noBridge) }
     : { wp: DEFAULT_WP.map(p => p.slice()), ops: [], bridges: [], noBridge: [] };
-  C.base = ROAD || SURF === SURFACES.earth ? 'earth' : 'sand'; C.road = ROAD;
+  C.base = 'earth'; C.road = ROAD;
   return C;
 }
 // drive track id ('': this browser's own course), built now
@@ -6542,9 +6543,9 @@ function mpParentCourse() { try { return (parent !== window && parent.__simCours
 function mpCourseFrom(c, ground) {
   const pts = a => Array.isArray(a) ? a.filter(b => b && isFinite(b.x) && isFinite(b.z)).map(b => ({ x: +b.x, z: +b.z })) : [];
   const C = c && Array.isArray(c.wp) && c.wp.length >= 3
-    ? { wp: c.wp.map(([x, z]) => [+x, +z]), bank: bankOf(c.bank), level: levelOf(c.level), even: evenOf(c.even), grade: gradeOf(c.grade), ops: Array.isArray(c.ops) ? c.ops : [], base: BASES.includes(c.base) ? c.base : 'sand', road: !!c.road, bridges: pts(c.bridges), noBridge: pts(c.noBridge) }
-    : { wp: DEFAULT_WP.map(p => p.slice()), ops: [], base: 'sand', road: false, bridges: [], noBridge: [] };
-  if (ground) { C.base = ground === 'earth' || ground === 'road' ? 'earth' : 'sand'; C.road = ground === 'road'; }
+    ? { wp: c.wp.map(([x, z]) => [+x, +z]), bank: bankOf(c.bank), level: levelOf(c.level), even: evenOf(c.even), grade: gradeOf(c.grade), ops: Array.isArray(c.ops) ? c.ops : [], base: 'earth', road: !!c.road, bridges: pts(c.bridges), noBridge: pts(c.noBridge) }
+    : { wp: DEFAULT_WP.map(p => p.slice()), ops: [], base: 'earth', road: false, bridges: [], noBridge: [] };
+  if (ground) C.road = ground === 'road';
   else if (C.road) C.base = 'earth';
   return C;
 }
@@ -6565,7 +6566,8 @@ function mpSetCourse(key, course) {
 // the ground a race is on (the room's), or the map editor tries the course on (#297)
 const mpGroundNow = () => ROAD ? 'road' : COURSE.base;
 function mpGround(g) {
-  if (!['sand', 'earth', 'road'].includes(g) || g === mpGroundNow()) return;
+  if (g === 'sand') g = 'earth';                                // (#373) no sand ground
+  if (!['earth', 'road'].includes(g) || g === mpGroundNow()) return;
   if (!setSurface(g) && COURSE.bank) { clearSkids(); regenerateWorld(); }   // another ground rebuilds the world itself; the banking is set for its cornering speed
   MP.ground = g; mpApplyBest();
   flash(`Ground: ${groundName()}`, '#fff', 1.5);

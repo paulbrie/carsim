@@ -117,7 +117,7 @@ export function MapEditor({ id, name: initialName, builtin }: { id: string; name
           </span>
           <div className="ml-auto flex shrink-0 items-center gap-2" title="Try the course on each ground: in a race, the host picks it">
             <span className="hidden text-xs text-muted-foreground sm:inline">Test on</span>
-            <GroundControl value={ground ?? 'sand'} disabled={!ready || ground == null} onChange={tryOn} />
+            <GroundControl value={ground ?? 'earth'} disabled={!ready || ground == null} onChange={tryOn} />
           </div>
           <span className="hidden text-xs text-muted-foreground 2xl:inline">E: drive / back to the editor · G: ground · Ctrl+S: save</span>
           <Button type="submit" disabled={!ready || saving || !dirty} className="shrink-0">

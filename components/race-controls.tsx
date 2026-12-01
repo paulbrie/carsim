@@ -15,7 +15,7 @@ import { TrackOutline } from '@/components/track-outline';
 
 export const LAP_CHOICES = [1, 2, 3, 5, 10];
 export const vehicleName = (key: string) => VEHICLES.find(v => v.key === key)?.name ?? key;
-export const groundName = (key: string) => GROUNDS.find(g => g.key === key)?.name ?? key;
+export const groundName = (key: string) => GROUNDS.find(g => g.key === key)?.name ?? key.charAt(0).toUpperCase() + key.slice(1);   // (an old room's or lap's 'sand', #373)
 /** the colour a car shows when its driver has not painted it: the sim's factory colours */
 export const DEFAULT_PAINT: Record<string, string> = {
   buggy: '#d9360b', supra: '#b3121b', x7: '#1d4032', rs6: '#a3070c', bmw7: '#14181e', navigator: '#eeeeea', cayenne: '#2c4f46', quattroporte: '#12307a',

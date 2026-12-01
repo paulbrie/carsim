@@ -29,7 +29,7 @@ const sig = s => [s.car.x, s.car.z, s.car.heading, s.car.speed, s.track.driven].
 
 test('carsim.mjs: a sim starts in Node, on nothing of the page\'s, and says what it is', () => {
   for (const k of ['window', 'document', 'localStorage', '__sim', '__aiWorker', 'requestAnimationFrame']) assert.equal(k in globalThis && k !== 'localStorage' ? typeof globalThis[k] : 'undefined', 'undefined', `${k} was put on the real globals`);
-  assert.match(M.VERSION.build, /^[0-9a-f]{12}$/); assert.deepEqual(M.GROUNDS, ['sand', 'earth', 'road']);
+  assert.match(M.VERSION.build, /^[0-9a-f]{12}$/); assert.deepEqual(M.GROUNDS, ['earth', 'road']);
   assert.equal(sim.car, 'rs6'); assert.equal(sim.ground, 'road'); assert.equal(sim.dt, 1 / 60);
   assert.ok(sim.cars.length >= 16 && sim.cars.every(c => c.key && c.name && c.about));
   assert.ok(sim.inputs.find(i => i.id === 'rays').names.length === 5);
@@ -91,14 +91,15 @@ test('carsim.mjs: another car, its setup, a course of the site\'s, a network at 
   assert.throws(() => sim.setup({ awd: true }), /built one way/);
   await assert.rejects(M.createSim({ car: 'nope' }), /no car/);
   await assert.rejects(M.createSim({ ground: 'ice' }), /ground is one of/);
+  await assert.rejects(M.createSim({ ground: 'sand' }), /ground is one of earth, road/);   // (no sand ground since #373)
   await assert.rejects(M.createSim({ course: { wp: [[0, 0]] } }), /at least 3 waypoints/);
-  // a course as /api/tracks/<id> answers, on sand, with the buggy; then a network trained there (a generation) drives it
+  // a course as /api/tracks/<id> answers, one that still says sand (before #373: it is on earth now), with the buggy; then a network trained there (a generation) drives it
   const wp = Array.from({ length: 12 }, (_, i) => [+(90 * Math.cos(i / 12 * 2 * Math.PI)).toFixed(1), +(60 * Math.sin(i / 12 * 2 * Math.PI)).toFixed(1)]);
   const b = await M.createSim({ course: { track: { id: 'oval', course: { wp, base: 'sand' } } } });
   try {
-    assert.equal(b.ground, 'sand'); assert.equal(b.car, 'buggy');
+    assert.equal(b.ground, 'earth'); assert.equal(b.car, 'buggy');
     const c = b.course(); assert.ok(c.length > 420 && c.length < 520, `an oval of ${c.length} m`); assert.deepEqual(c.waypoints[3], wp[3]);
-    assert.ok(b.state().wheels.every(w => w.contact && /sand/.test(w.ground)));
+    assert.ok(b.state().wheels.every(w => w.contact && /earth/.test(w.ground)));
     assert.equal(sim.course().length > 700, true, 'the first sim keeps its own course');
     b.raw.aiTrainSync(1);
     const net = JSON.parse(JSON.stringify(b.raw.aiExport()));

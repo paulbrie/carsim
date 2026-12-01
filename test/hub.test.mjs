@@ -223,7 +223,7 @@ test('best laps: valid ones, per map, ground, car and driver, checked against th
   const { connect, advance } = setup();
   const a = connect('a', 'Ann'), b = connect('b', 'Bob');
   a.message({ t: 'create', laps: 1 }); const id = a.last('room').room.id;
-  assert.deepEqual(a.last('records'), { t: 'records', map: 'figure-8', v: 0, ground: 'sand', list: [] });   // on joining
+  assert.deepEqual(a.last('records'), { t: 'records', map: 'figure-8', v: 0, ground: 'earth', list: [] });   // on joining
   b.message({ t: 'join', room: id });
   a.message({ t: 'car', vehicle: 'rs6' });
   advance(40_000);
@@ -257,7 +257,7 @@ test('best laps: valid ones, per map, ground, car and driver, checked against th
   a.message({ t: 'again' });
   a.message({ t: 'settings', ground: 'road' });
   assert.deepEqual(b.last('records'), { t: 'records', map: 'figure-8', v: 0, ground: 'road', list: [] });
-  a.message({ t: 'settings', ground: 'sand' });
+  a.message({ t: 'settings', ground: 'earth' });
   assert.equal(b.last('records').list.length, 3);
 });
 
@@ -265,11 +265,11 @@ test('best laps: an earlier layout\'s time shows without its splits', async () =
   // (the records in memory here; kept in the database: test/records.test.mjs)
   const { RecordStore } = await import('../lib/race/records.mjs');
   const s = new RecordStore(null, { now: () => 5 });
-  const lap = { map: 'm', mv: 2, ground: 'sand', vehicle: 'x7', user: { id: 'u', name: 'U' }, time: 40.1234, splits: [null, 20] };
+  const lap = { map: 'm', mv: 2, ground: 'earth', vehicle: 'x7', user: { id: 'u', name: 'U' }, time: 40.1234, splits: [null, 20] };
   assert.equal(s.submit({ ...lap, time: 3 }), null);                     // too short to be a lap
   assert.equal(s.submit(lap).time, 40.123);
   assert.equal(s.submit({ ...lap, time: 41 }), null);
-  assert.deepEqual(s.list('m', 'sand').map(r => [r.id, r.vehicle, r.time, r.mv]), [['u', 'x7', 40.123, 2]]);
+  assert.deepEqual(s.list('m', 'earth').map(r => [r.id, r.vehicle, r.time, r.mv]), [['u', 'x7', 40.123, 2]]);
   assert.deepEqual(s.list('m', 'road'), []);
   // in a room on version 3 of the map: the time, not its splits
   const { RaceHub } = await import('../lib/race/hub.mjs');
@@ -376,9 +376,9 @@ test('a network\'s lap shows its maker\'s picture: kept with the lap, or found f
   const nets = { info: async id => { asked.push(id); return id === 'abcdefabcdef' ? { name: 'Swift', owner: 'u2', ownerName: 'Cleo', weights: 42, h: 4 } : null; } };
   const store = new RecordStore(null, { now: () => t });
   // laps of before: Cleo's saved network, Ann's unsaved one, without pictures; Cleo's own lap with hers
-  store.submit({ map: 'figure-8', mv: 0, ground: 'sand', vehicle: 'buggy', user: { id: 'tnn:abcdefabcdef', name: 'Swift' }, time: 40, net: { autopilot: 'abcdefabcdef', name: 'Swift', creator: 'Cleo' } });
-  store.submit({ map: 'figure-8', mv: 0, ground: 'sand', vehicle: 'buggy', user: { id: 'tnn:local:u1', name: 'Unsaved network' }, time: 41, net: { name: 'Unsaved network', creator: 'Ann' } });
-  store.submit({ map: 'figure-8', mv: 0, ground: 'sand', vehicle: 'buggy', user: { id: 'u2', name: 'Cleo', image: 'https://img/cleo' }, time: 42 });
+  store.submit({ map: 'figure-8', mv: 0, ground: 'earth', vehicle: 'buggy', user: { id: 'tnn:abcdefabcdef', name: 'Swift' }, time: 40, net: { autopilot: 'abcdefabcdef', name: 'Swift', creator: 'Cleo' } });
+  store.submit({ map: 'figure-8', mv: 0, ground: 'earth', vehicle: 'buggy', user: { id: 'tnn:local:u1', name: 'Unsaved network' }, time: 41, net: { name: 'Unsaved network', creator: 'Ann' } });
+  store.submit({ map: 'figure-8', mv: 0, ground: 'earth', vehicle: 'buggy', user: { id: 'u2', name: 'Cleo', image: 'https://img/cleo' }, time: 42 });
   const hub = new RaceHub({ now: () => t, records: store, nets });
   const inbox = []; const c = hub.connect({ id: 'u1', name: 'Ann', image: 'https://img/ann' }, m => inbox.push(m));
   const list = () => inbox.filter(m => m.t === 'records').at(-1).list;
@@ -393,8 +393,8 @@ test('a network\'s lap shows its maker\'s picture: kept with the lap, or found f
   // a new lap keeps it: Ann's unsaved network, then Cleo's saved one driven by Ann
   t += 31_000; c.message({ t: 'lap', lap: 1, time: 30, valid: true, net: { id: null } }); await settle();
   t += 29_000; c.message({ t: 'lap', lap: 2, time: 28, valid: true, net: { id: 'abcdefabcdef' } }); await settle();
-  assert.equal(store.list('figure-8', 'sand').find(e => e.id === 'tnn:local:u1').net.image, 'https://img/ann');
-  assert.equal(store.list('figure-8', 'sand').find(e => e.id === 'tnn:abcdefabcdef').net.image, 'https://img/cleo');
+  assert.equal(store.list('figure-8', 'earth').find(e => e.id === 'tnn:local:u1').net.image, 'https://img/ann');
+  assert.equal(store.list('figure-8', 'earth').find(e => e.id === 'tnn:abcdefabcdef').net.image, 'https://img/cleo');
   // not a picture's address: none
   const { cleanNet } = await import('../lib/race/records.mjs');
   assert.equal(cleanNet({ image: 'javascript:alert(1)' }).image, undefined);

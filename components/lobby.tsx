@@ -24,7 +24,7 @@ export function Lobby({ user }: { user: { name: string; image: string | null; ad
   const [room] = useSubject(room$);
   const [me] = useSubject(me$);
   const [name, setName] = useState('');
-  const [ground, setGround] = useState('sand');
+  const [ground, setGround] = useState('earth');
   const [weather, setWeather] = useState('clear');
   const [laps, setLaps] = useState(3);
   const [map, setMap] = useState('figure-8');

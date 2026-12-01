@@ -36,7 +36,7 @@ test('the scoreboard: car by car, the best human lap and the best network lap on
   const key = courseKey((await maps.get(lake.id)).course);
   const lap = (vehicle, id, time, mv = lake.updatedAt, ground = 'road') => recs.submit({ map: lake.id, mv, ground, vehicle, user: { id, name: id === 'a' ? 'Ann Lee' : 'Bob Ray' }, time });
   lap('rs6', 'a', 31); lap('rs6', 'b', 30); lap('x7', 'a', 34); lap('supra', 'a', 29, lake.updatedAt - 1);   // (the Supra's: on an earlier layout)
-  lap('x7', 'b', 40, lake.updatedAt, 'sand');
+  lap('x7', 'b', 40, lake.updatedAt, 'sand');                                     // (from when there was a sand ground: off the boards since #373)
   await recs.flush();
   const save = (name, o, owner = 'a') => pilots.create({ name, training: training({ course: key, ...o }), owner, ownerName: 'Ann Lee' });
   const fast = await save('RS 6 quick', { bestLap: 29.5 }); t += 1000;
@@ -49,13 +49,13 @@ test('the scoreboard: car by car, the best human lap and the best network lap on
 
   const s = new Showcase(T.db, { now: () => t, ttlMs: 0 }), b = await s.board();
   assert.deepEqual(b.tracks.map(x => [x.id, x.key, x.wp.length, x.bridges]), [['lake', key, 6, 1], ['figure-8', courseKey(null), 16, 0]].sort((p, q) => b.tracks.findIndex(x => x.id === p[0]) - b.tracks.findIndex(x => x.id === q[0])));
-  assert.deepEqual(b.boards.map(x => `${x.track}/${x.ground}`), ['lake/road', 'lake/earth', 'lake/sand']);
+  assert.deepEqual(b.boards.map(x => `${x.track}/${x.ground}`), ['lake/road', 'lake/earth']);
   const road = b.boards[0];
   assert.deepEqual(road.rows.map(r => [r.vehicle, r.human?.time ?? null, r.human?.name ?? null, r.tnn?.time ?? null, r.tnn?.weights ?? null]),
     [['rs6', 30, 'Bob Ray', 29.5, 6], ['x7', 34, 'Ann Lee', 36, 43], ['gle63', null, null, 35, 6]]);
   assert.deepEqual([road.human.time, road.human.vehicle, road.tnn.time, road.tnn.id], [30, 'rs6', 29.5, fast.id]);
   assert.deepEqual(road.duels.map(d => [d.vehicle, +d.gap.toFixed(3)]), [['rs6', -0.5], ['x7', 2]]);              // the closest first
-  assert.deepEqual([b.boards[1].human, b.boards[1].tnn.time, b.boards[2].human.time, b.boards[2].tnn], [null, 41, 40, null]);
+  assert.deepEqual([b.boards[1].human, b.boards[1].tnn.time], [null, 41]);
   // the networks: newest first, each with its track (none for a course that is no map's), drawn from its best weights
   assert.deepEqual(b.networks.map(n => [n.name, n.track, n.ground]).slice(0, 3), [['On earth', 'lake', 'earth'], ['Elsewhere', null, 'road'], ['No lap yet', 'lake', 'road']]);
   const q = b.networks.find(n => n.id === fast.id), big = b.networks.find(n => n.id === x7.id);

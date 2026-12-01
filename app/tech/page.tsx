@@ -18,7 +18,7 @@ export default async function Tech() {
   const session = await auth();
   const user = session?.user ? { name: session.user.name ?? 'Driver', image: session.user.image ?? null, admin: session.user.admin } : null;
   const S = techSpecs();
-  const sand = S.grounds.find(g => g.key === 'sand')!, asphalt = S.grounds.find(g => g.key === 'asphalt')!;
+  const earth = S.grounds.find(g => g.key === 'earth')!, asphalt = S.grounds.find(g => g.key === 'asphalt')!;
 
   return (
     <div className="relative overflow-x-clip">
@@ -57,7 +57,7 @@ export default async function Tech() {
           ]} />
           <Part icon={<Gauge />} title="The engine" items={[
             'A full-throttle torque curve for each engine (the charts below), read between its points. What you get is that torque times how far the pedal is down.',
-            'The pedal ramps: it takes about 0.45 s to floor and 0.25 s to lift, so a tap gives part throttle (you need it on soft sand).',
+            'The pedal ramps: it takes about 0.45 s to floor and 0.25 s to lift, so a tap gives part throttle (you need it on loose ground).',
             'Rev limiter: the fuel is cut at the limiter and comes back 250 rpm below. Lifting off brakes the car through the engine, more in low gears.',
             'Damage costs power: a hit at the engine’s end of the car most of all, down to a quarter of it.',
           ]} formula="T_wheels = T_engine(rpm) · throttle · gear · final drive · efficiency" />
@@ -95,7 +95,7 @@ export default async function Tech() {
           ]} formula="F_max = load · tan φ + cohesion · width · length" />
           <Part icon={<Timer />} title="Tire pressure" items={[
             'Three pressures per car (Shift+P): each has its own contact width and squash under load.',
-            `Low: a wider, longer patch at a lower pressure, so the tire sinks less into ${sand.name.toLowerCase()} and floats, but it squashes more and its rolling radius shrinks. High: a narrow, firm tire, better where the ground is hard.`,
+            `Low: a wider, longer patch at a lower pressure, so the tire sinks less into ${earth.name.toLowerCase()} and floats, but it squashes more and its rolling radius shrinks. High: a narrow, firm tire, better where the ground is hard.`,
           ]} />
           <Part icon={<Mountain />} title="The ground remembers" wide items={[
             'The ground is a height grid of 0.25 m cells. Each tire presses its footprint into it and packs it (30 % of the way to fully packed with each pass), so a line driven over and over gets firm and fast.',
@@ -115,7 +115,7 @@ export default async function Tech() {
       </Section>
 
       <Section id="grounds" eyebrow="The grounds" title="Three kinds of ground, one model."
-        lead="Sand, earth and asphalt are the same equations with different numbers. Packed figures are for ground cars have already driven on: it gets stiffer and grips better.">
+        lead="Earth and asphalt, the grounds a course is on, and sand, which the course editor can paint on one in patches, are the same equations with different numbers. Packed figures are for ground cars have already driven on: it gets stiffer and grips better.">
         <GroundTable grounds={S.grounds} />
         <p className="mt-3 max-w-3xl text-sm text-muted-foreground">
           Stiffness: how much pressure it takes to sink a tire one metre into it (Bekker’s k). Friction: tan φ, the ground’s internal friction. Slip at peak:

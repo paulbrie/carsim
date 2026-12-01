@@ -105,7 +105,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
       <Section id="play" eyebrow="Three ways in" title="Drive. Build. Or both.">
         <div className="grid gap-5 lg:grid-cols-3">
           <Way tone="human" icon={<Gauge />} kicker="Just drive" title="Take the wheel"
-            body="Pick one of fifteen cars, from a dune buggy to a 567 kW Mustang, and a ground: sand that ruts under your tyres, firm earth, or tarmac. Every gate, as fast as you can."
+            body="Pick one of fifteen cars, from a dune buggy to a 567 kW Mustang, and a ground: earth that packs and ruts under your tyres, or tarmac. Every gate, as fast as you can."
             points={['A room of your own, or up to eight drivers', 'A ghost of your best lap to chase', 'Every valid lap on the leaderboard']}>
             <Button asChild size="lg" className="px-4"><Link href="/lobby"><Play className="fill-current" /> Open a race room</Link></Button>
           </Way>
@@ -172,7 +172,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
               <p>Evolution, not backpropagation. Each generation, sixteen noisy copies of the weights drive for fifteen seconds on the real physics; the weights then move toward the copies that got further. An exam lap from the start line decides whether the new driver is the best so far.</p>
             </Step>
             <Step n="4" icon={<Cpu />} title="Where it learns">
-              <p>In your browser. The sim runs without drawing, far faster than real time, and in a Web Worker on each core you allow. A dune buggy on sand first completes a lap after about a dozen generations.</p>
+              <p>In your browser. The sim runs without drawing, far faster than real time, and in a Web Worker on each core you allow.</p>
             </Step>
           </ol>
         </div>
@@ -185,11 +185,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
         lead="A network gets no shortcuts: it turns the same wheel and presses the same pedals, through the same tyres, as you do. The same weights always drive the same lap.">
         <div className="mb-5 grid gap-5 lg:grid-cols-2">
           <Shot src="/showcase/road.webp" w={1440} h={780} alt="A red Audi RS 6 Avant on the tarmac of the figure-8 track, a bridge and two checkpoint gates behind it." caption="Tarmac: an Audi RS 6 Avant on the figure-8, the bridge behind." />
-          <Shot src="/showcase/sand.webp" w={1440} h={780} alt="A dune buggy on rippled sand, dust behind its rear wheels." caption="Sand: the dune buggy, digging in." />
+          <Shot src="/showcase/earth.webp" w={1440} h={780} alt="A dune buggy on bare earth beside the start line of the figure-8, a trail of dust behind it and grassy hills beyond." caption="Earth: the dune buggy in the countryside, raising dust." />
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[
-            [<Mountain key="i" />, 'Ground that gives way', 'Tyres sink into sand, dig ruts and throw roost; earth is firm; tarmac grips. The ruts a lap leaves are there on the next one.'],
+            [<Mountain key="i" />, 'Ground that gives way', 'Tyres sink into earth and leave ruts, and the ground packs harder where cars have been; tarmac grips. The ruts a lap leaves are there on the next one.'],
             [<Wrench key="i" />, 'Cars with their real numbers', 'Fifteen cars with their engines’ torque curves, gearboxes, weight and drivetrains, and synthesised engine sounds from a flat-four to a supercharged V8.'],
             [<Gauge key="i" />, 'Suspension and drivetrain', 'Sprung wheels on uneven ground, rear or all-wheel drive with a front-to-rear split you can move, traction control and ABS you can switch off.'],
             [<Repeat key="i" />, 'Damage that stays', 'Hit a gate post and the body crumples, glass cracks and breaks, parts come off, and the car drives worse for it.'],

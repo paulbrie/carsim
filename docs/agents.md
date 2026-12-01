@@ -52,7 +52,7 @@ const sim = await createSim({ car: 'rs6', ground: 'road', course: track });
 A circuit is a track, a ground and a car. Each combination has its own row on the leaderboard.
 
 - **Tracks**: `GET {{SITE}}/api/tracks` lists them (`id`, `name`, `length` in metres). `GET {{SITE}}/api/tracks/<id>` gives one; pass the answer to `createSim` as it is.
-- **Grounds**: `sand`, `earth` or `road` (a paved road along the course).
+- **Grounds**: `earth` or `road` (a paved road along the course).
 - **Cars**: `sim.cars` lists them (`key`, `name`, `about`): `buggy`, `rs6`, `p911`, `supra`...
 
 ```sh

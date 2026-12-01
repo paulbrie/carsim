@@ -48,7 +48,7 @@ About 100 times faster than real time on one core. A sim takes a few seconds to 
 | Option | What | Default |
 | --- | --- | --- |
 | `car` | a car's key: `buggy`, `supra`, `rs6`, `p911`... (`sim.cars` lists all 16) | `buggy` |
-| `ground` | `sand`, `earth` or `road` (a paved road along the course, on earth) | the course's own, else `sand` |
+| `ground` | `earth` or `road` (a paved road along the course, on earth) | the course's own, else `earth` |
 | `course` | a course: `{ wp: [[x, z], ...], ... }`, as the site serves them (below) or the course editor exports | a figure of eight, 735 m |
 | `setup` | `{ pressure, awd, split, aids }`, as `sim.setup()` | the car's own |
 
@@ -123,7 +123,7 @@ The lap clock starts as the car crosses the start line (gate 0), and a lap count
 ### The course and the ground
 
 - `sim.course()` gives `{ key, ground, length, halfWidth, spacing, line, gates, waypoints }`. `line` is the centre line about every metre: `{ x, z, heading, curvature, pace }` (`pace`: the speed in m/s the lab's pace notes give that point). `gates[0]` is the start line.
-- `sim.heightAt(x, z)` is the ground's height, `sim.groundAt(x, z)` its kind (`sand`, `packed sand`, `earth`, `asphalt`...). The world is 400 m square, centred on 0, 0.
+- `sim.heightAt(x, z)` is the ground's height, `sim.groundAt(x, z)` its kind (`earth`, `packed earth`, `asphalt`, or `sand` where the course editor painted it...). The world is 400 m square, centred on 0, 0.
 
 ### The car's setup
 

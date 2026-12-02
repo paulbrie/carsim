@@ -763,8 +763,10 @@ built world are driven (it is 400 m square); the others go on along the road by 
 their speed, 2 s apart) until they come into it, and one that falls far behind, or an oncoming one that has passed, comes
 again out of sight ahead. One standing for 20 s with nothing in front goes the same way. **An accident** (#386: a car wrecked,
 on its side or roof, damaged, 15 % over its zones, about a hit at 18 km/h, a tree's or a car's, or off the road for 3 s) stops
-it where it is: it drives no more (it brakes to a standstill, then holds the handbrake) and its hazard lights blink, an amber
-lamp at each corner (`trafHazards`); its label says so, and the minimap has it in red. It is not taken away: the cars behind
+it where it is: it drives no more (it brakes to a standstill, then holds the handbrake) and its hazard lights blink: its own
+lamps (#389, `trafHazards`: at each corner the outer end of the headlight or tail light and the model's own indicators, lit
+amber; a lamp broken or knocked off stays dark, and a wrecked car has none); its label says so, and the minimap has it in red.
+It is not taken away: the cars behind
 it in its lane brake for it and wait, and out of the world it keeps its place (`T.crash.p`, in the world's own coordinates)
 and comes back there as it was, dents and all; only once ours has left it far behind is it a new car again ahead. They
 touch ours and each other through `ccSolve` and dent as the bots do; the opened card counts this run's contacts, and the

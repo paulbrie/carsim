@@ -20,7 +20,7 @@
 // placed from the road's seed (TRAF.rnd): the same road, the same traffic.
 // ACCIDENTS (#386): a car wrecked, on its side or roof, damaged (TRAF_CRASH_DMG over its zones) or off the road for 3 s has
 // had an accident (T.crash): it stays where it is, stops driving (brakes to a standstill, then the handbrake alone: the brake
-// pedal at a standstill is reverse) and blinks its hazard lights (trafHazards). It is not taken away: out of the world it
+// pedal at a standstill is reverse) and blinks its hazard lights (trafHazards: its own lamps, #389; none on a wreck). It is not taken away: out of the world it
 // keeps its place (T.crash.p, .q: in the world's own coordinates, so endShift needn't move it) and comes back into it there,
 // dents and all; only once ours has left it far behind (trafFrame's recycling) is it a new car again ahead (trafFar). The
 // cars behind it in its lane brake for it and wait (standing behind one is not being stuck).
@@ -592,28 +592,84 @@ function trafSync() {
   }
   aiLcDraw(); trafLabels();
 }
-// (#386) the hazard lights: an amber lamp at each corner of the body, blinking (0.42 s on in 0.8 s), made the first time
-// one is needed; the lamps' meshes are made visible each time (a model loading hides the built body's meshes)
+// (#386, #389) the hazard lights: the car's own lamps blinking amber (0.42 s on in 0.8 s), not lamps added to it. At each
+// corner the outer end of the lamp cluster there (the headlights' and the tail lights' surfaces, glass or not) and the
+// model's own indicators where it has them (hazSig) are drawn over in amber, on those very surfaces, by a mesh that is a child
+// of the lamp's mesh: a lamp broken (its pane hidden, glassOf) or knocked off (loose) stays dark, and a wrecked car shows
+// none. Made the first time they are needed, and again once the model arrives.
+const hazSig = /signal|indicator|blinker|amber|turn_?light/i, hazLamp = /light|lamp|lens|(?<!de)tail|brake|head(?!liner)/i;
+const hazNot = /licen[cs]e|plate|ambi|liner|leather|^INT_|interior|window|windscreen|mirror|reflector|chrome|reverse|fog|glow|pinstripe/i;
+function hazLamps(V) {
+  glassOf(V);                                                 // (a mesh of several panes is split first: a lamp's pane is the one to hang on)
+  const BM = V.built?.M || {}, zF = V.box[1], zR = V.box[2], a = new THREE.Vector3(), n = new THREE.Vector3(), inv = new Map();
+  const kind = mt => { const n = mt.name || ''; return hazSig.test(n) ? 2 : hazNot.test(n) ? 0
+    : mt === BM.lens || mt === BM.tail || mt.userData.sbGlass === 'lamp' || mt.userData.sbGlass === 'tail' || hazLamp.test(n) ? 1 : 0; };
+  // front left, front right, rear left, rear right: { m, p (its corners, in the body's frame), ar (its area), fz (how much it
+  // faces ahead rather than aside), pz (its area seen from ahead is ar × pz), sig }
+  const corner = [[], [], [], []];
+  shownIn(V.vis, m => {
+    if (!m.isMesh || m.isInstancedMesh || m.userData.sbCrack || m.userData.sbHaz || !m.geometry.attributes.position) return;
+    const mats = [].concat(m.material), ks = mats.map(kind); if (!ks.some(k => k)) return;
+    const geo = m.geometry, pos = geo.attributes.position, idx = geo.index, nt = (idx ? idx.count : pos.count) / 3 | 0;
+    const grp = Array.isArray(m.material) ? geo.groups : null, M4 = localIn(m, V.vis, new THREE.Matrix4()); inv.set(m, M4.clone().invert());
+    for (let t = 0; t < nt; t++) {
+      const g = grp && grp.find(g => t * 3 >= g.start && t * 3 < g.start + g.count), k = grp ? (g ? ks[g.materialIndex] : 0) : ks[0];
+      if (!k) continue;
+      const p = [0, 1, 2].map(j => new THREE.Vector3().fromBufferAttribute(pos, idx ? idx.getX(t * 3 + j) : t * 3 + j).applyMatrix4(M4));
+      const cx = (p[0].x + p[1].x + p[2].x) / 3, cz = (p[0].z + p[1].z + p[2].z) / 3, front = cz > zF - 0.9;
+      if (!front && !(cz < zR + 0.9) || Math.abs(cx) < 0.15) continue;
+      n.subVectors(p[1], p[0]).cross(a.subVectors(p[2], p[0]));                      // (its facing)
+      const ar = n.length() / 2; corner[(front ? 0 : 2) + (cx > 0 ? 0 : 1)].push({ m, p, ar, fz: Math.abs(n.z) / (Math.abs(n.x) + Math.abs(n.z) || 1), pz: Math.abs(n.z) / (2 * ar || 1), sig: k === 2 });
+    }
+  });
+  // a polygon's part where f(point) >= 0
+  const clip = (P, f) => { const o = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], fa = f(a), fb = f(b);
+    if (fa >= 0) o.push(a); if ((fa >= 0) !== (fb >= 0)) o.push(a.clone().lerp(b, fa / (fa - fb))); } return o; };
+  const out = [];
+  corner.forEach((L, ci) => {
+    if (!L.length) return;
+    // the cluster's outer end, cut out of its triangles (a lamp of a few big ones has none of them there whole): of what faces
+    // ahead or behind more than to the side (as an indicator does; the 911's lamps face up as much), the 30 cm in height with
+    // the most of its area seen from there (not the reflectors low in a bumper, nor slivers above), and of that a fifth of its
+    // width, 10 to 22 cm. With it the model's own indicators there, whole (a side marker faces the side; the X7's rear ones are
+    // inside its tail lights: alone they were not seen)
+    const s = ci % 2 ? -1 : 1, C = L.filter(e => !e.sig && e.fz > 0.5), polys = L.filter(e => e.sig).map(e => ({ m: e.m, P: e.p }));
+    const bins = new Map(); for (const e of C) { const b = Math.floor((e.p[0].y + e.p[1].y + e.p[2].y) / 3 / 0.05); bins.set(b, (bins.get(b) || 0) + e.ar * e.pz); }
+    let yb = 0, best = -1; for (const b of bins.keys()) { let w = 0; for (let i = 0; i < 6; i++) w += bins.get(b + i) || 0; if (w > best) { best = w; yb = b; } }
+    const band = [];
+    for (const e of C) { const P = clip(clip(e.p, q => q.y - yb * 0.05), q => (yb + 6) * 0.05 - q.y); if (P.length > 2) band.push({ m: e.m, P, pz: e.pz }); }
+    // its width by its area as seen from ahead or behind, 5 % left out at each side (the 911's glass reaches round the wing and
+    // up in slivers no one sees from ahead)
+    const W = band.map(e => { let w = 0, x = 0; for (let i = 1; i + 1 < e.P.length; i++) { const t = n.subVectors(e.P[i], e.P[0]).cross(a.subVectors(e.P[i + 1], e.P[0])).length() / 2;
+      w += t; x += t * s * (e.P[0].x + e.P[i].x + e.P[i + 1].x) / 3; } return [w ? x / w : 0, w * e.pz]; }).sort((p, q) => p[0] - q[0]);
+    const tot = W.reduce((t, w) => t + w[1], 0), at = f => { let c = 0; for (const w of W) if ((c += w[1]) >= f * tot) return w[0]; return W.length ? W[W.length - 1][0] : 0; };
+    const x0 = at(0.05), x1 = at(0.95), cut = x1 - clamp(0.2 * (x1 - x0), 0.1, 0.22);
+    for (const e of band) { const P = clip(e.P, q => s * q.x - cut); if (P.length > 2) polys.push({ m: e.m, P }); }
+    const by = new Map(); for (const e of polys) { let l = by.get(e.m); if (!l) by.set(e.m, l = []); l.push(e.P); }
+    for (const [m, list] of by) {
+      const v = [], back = inv.get(m);
+      for (const P of list) for (let i = 1; i + 1 < P.length; i++) for (const q of [P[0], P[i], P[i + 1]]) { a.copy(q).applyMatrix4(back); v.push(a.x, a.y, a.z); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+      const o = new THREE.Mesh(g, TRAF.hzMat ||= new THREE.MeshBasicMaterial({ color: 0xff9c1a, toneMapped: false, transparent: true, depthWrite: false,
+        side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+      o.userData.sbHaz = true; o.renderOrder = 3; o.visible = false; o.castShadow = o.receiveShadow = false; m.add(o); out.push(o);
+    }
+  });
+  return out;
+}
+// a lamp knocked off flies with its mesh: dark
+const hazLoose = o => { for (let p = o.parent; p; p = p.parent) if (p.userData.loose) return true; return false; };
+function hazShow(H, lit) { H.lit = lit; for (const o of H.list) o.visible = lit && !hazLoose(o); }
 function trafHazards(T, on) {
   if (AI_WK) return;
-  let H = T.haz;
-  if (!on) { if (H && H.visible) H.visible = false; return; }
-  if (!H) {
-    const M = TRAF.hzM ||= {
-      core: new THREE.SphereGeometry(0.07, 10, 8), halo: new THREE.SphereGeometry(0.26, 12, 10),
-      lamp: new THREE.MeshBasicMaterial({ color: 0xffb23a, toneMapped: false }),
-      glow: new THREE.MeshBasicMaterial({ color: 0xff9418, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
-    };
-    const V = T.V, [hw, zF, zR] = V.box, y = V.underY + 0.5 * (V.roofY - V.underY);
-    H = T.haz = new THREE.Group();
-    for (const sx of [1, -1]) for (const z of [zF + 0.02, zR - 0.02]) {
-      const a = new THREE.Mesh(M.core, M.lamp), b = new THREE.Mesh(M.halo, M.glow);
-      a.position.set(sx * (hw - 0.08), y, z); b.position.copy(a.position); b.renderOrder = 2; H.add(a, b);
-    }
-    V.vis.add(H);
+  let H = T.haz; const V = T.V;
+  if (!on || T.c.wrecked) { if (H && H.lit) hazShow(H, false); return; }
+  if (!H || H.ms !== V.modelState) {
+    if (H) for (const o of H.list) o.removeFromParent();
+    H = T.haz = { ms: V.modelState, list: hazLamps(V), lit: false };
   }
   const lit = performance.now() % 800 < 420;
-  if (H.visible !== lit) { H.visible = lit; if (lit) for (const m of H.children) m.visible = true; }
+  if (H.lit !== lit) hazShow(H, lit);
 }
 // (#385) over each car in the world within 140 m, as the card's "show" says: its model and who drives it, its speed against the
 // limit there, and what it sees: its network's inputs as the lab shows them and its outputs (the scripted driver's: the car
@@ -653,7 +709,7 @@ function trafLabText(T) {
   const S = T.seen, W = T.labW ||= {}, fit = (k, t) => { t = String(t); W[k] = Math.max(W[k] || 0, t.length); return t.padStart(W[k]); };
   const kmh = Math.round(T.v * 3.6), lim = endLim(Math.max(0, Math.round(T.g))), net = S && !S.script;
   const rows = [`<b>${mpEsc(T.name)}</b> <i>${T.dir > 0 ? '→ same way' : '← oncoming'} · ${net ? 'network' : 'scripted'}</i>`];
-  if (T.crash) rows.push(`<span class="ov">accident (${T.crash.why}) · hazards on</span>`);   // (#386)
+  if (T.crash) rows.push(`<span class="ov">accident (${T.crash.why})${T.c.wrecked ? "" : " · hazards on"}</span>`);   // (#386; #389: none on a wreck)
   if (TRAF.show.speed) rows.push(`<span${kmh > lim + 5 ? ' class="ov"' : ''}>${fit('v', kmh)} km/h</span> <i>limit</i> ${fit('l', lim)}`);
   if (TRAF.show.inputs && S) {
     if (net) {                                                          // (its inputs, then its outputs; in two columns past 8)

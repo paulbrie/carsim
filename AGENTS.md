@@ -31,9 +31,10 @@ See README.md for the layout. Notes:
   the cards over the drive, small (#369: the timer's three times, the dial and the minimap at half their size) `cards.py`,
   no sand ground (#373: Earth and Road alone; a course or room that says sand is on earth) `nosand.py`, the scenery (trees, pines, bushes, rocks; the course editor's SCENERY, #376) `scenery.py`,
   only the cars with a 3D model (#377: no buggy, GR Supra, 760i or Cayenne S; the sim starts on the first listed car) `nobuggy.py`,
+  the steering wheel's graph (#381: `WG`, recorded in `simulate` by `wgRecord`, drawn by `wgFrame` from `updateLapHud`; J) `wheel.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes

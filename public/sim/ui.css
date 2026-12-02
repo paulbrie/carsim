@@ -83,7 +83,7 @@ body #bestLaps .lt { font: 500 10.5px/1.4 var(--ui-mono); letter-spacing: .2em; 
 /* ---------------------------------------------------------------- the rail of buttons, under the minimap (ui.js) */
 /* the sim's own buttons stay where its scripts look for them, off the screen: the rail's are their stand-ins */
 body.ui-rail #editBtn, body.ui-rail #replayBtn, body.ui-rail #paintBtn, body.ui-rail #bestBtn, body.ui-rail #botBtn, body.ui-rail #wxBtn,
-body.ui-rail #pauseBtn, body.ui-rail #aiBtn, body.ui-rail #brBtn { position: fixed !important; left: -400px !important; right: auto !important; top: 0 !important; visibility: hidden; }
+body.ui-rail #pauseBtn, body.ui-rail #aiBtn, body.ui-rail #brBtn, body.ui-rail #wgBtn { position: fixed !important; left: -400px !important; right: auto !important; top: 0 !important; visibility: hidden; }
 #uiRail { position: fixed; right: 12px; top: 226px; width: 202px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 6px; max-height: calc(100vh - 238px - 172px); overflow-y: auto; scrollbar-width: thin; pointer-events: auto; z-index: 3; }
 #uiRail button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 5px 8px; border-radius: 9px; font: 500 13px/1.2 var(--ui-sans); color: var(--ui-fg); cursor: pointer; white-space: nowrap; }
 #uiRail button:hover { background: rgba(255, 255, 255, .09); }
@@ -231,6 +231,17 @@ body #brPanel { background: var(--ui-bg-solid); border-radius: var(--ui-r); }
   #uiRail button kbd { padding: 2px 4px; }
   #uiRail hr { margin: 2px 6px; }
 }
+
+/* ---------------------------------------------------------------- the steering wheel's graph (#381, scripts/patches/wheel.py) */
+/* under the car's read-out; beside a drawer, above the read-out as it moves down there */
+body #wgPanel { top: 72px; color: var(--ui-mut); font: 500 11px/1.4 var(--ui-sans); }
+body #wgPanel .wgHd { font: 500 9.5px/1.4 var(--ui-mono); letter-spacing: .2em; opacity: 1; }
+body #wgPanel .wgNow { font: 600 12px/1 var(--ui-mono); letter-spacing: 0; color: var(--ui-fg); }
+body #wgPanel .wgSeg button { font: 500 11px/1 var(--ui-sans); padding: 4px 0; color: var(--ui-mut); background: rgba(255, 255, 255, .06); }
+body #wgPanel .wgSeg button[aria-pressed=true] { background: rgba(255, 255, 255, .9); color: #0d0f14; }
+body #wgPanel .wgFt { font: 500 9.5px/1.4 var(--ui-mono); opacity: 1; }
+body.ai-drawer #wgPanel { left: calc(var(--ai-w) + 12px); top: auto; bottom: 66px; }
+body.ui-setup #wgPanel { left: calc(var(--ui-setup-w) + 12px); top: auto; bottom: 66px; }
 
 /* ---------------------------------------------------------------- the car's setup (ui.js, #332) */
 /* a drawer down the left side, as the lab's (one of the two at a time): the car's read-out moves beside it */

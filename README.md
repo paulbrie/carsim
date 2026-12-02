@@ -304,6 +304,17 @@ label is a table (names, numbers ending where their units begin) that stays wher
 or the camera sways (it follows once the car is 24 px off sideways, 16 px up or down), and a label on the track
 that makes room for another glides there, by as much as they overlap, instead of jumping a line.
 
+## The steering wheel's graph (#381)
+
+Under the read-out, a live graph of the steering wheel: where it has been over the last **30 s**, **60 s**, **2 min**, or
+**All** (since the sim started), chosen on the panel. The wheel's angle is the cockpit's (`car.steer` over the car's
+lock, as the model's wheel turns it, up to 143° each way), left up and right down, with the quarter turns (90°) marked
+and each lap's start; orange while you have the wheel, cyan while a network drives (the lab's Drive it, a network's
+preview), the figure at the top its angle now. **J** or the rail's **Steering graph** shows or hides it; both are kept
+in this browser (`carsim.wheelGraph`). The sim keeps 20 samples a second of its own time (a pause stops the graph; up to
+three hours, `WG`, `scripts/patches/wheel.py`); not shown in the course editor, nor in a duel watched. Beside the lab's
+or the car setup's drawer it sits above the read-out, which moves down there.
+
 ## The cards over the drive, small (#369)
 
 The cards covered the track, most of all in a small frame (a duel's, with what the network sees drawn on the road).

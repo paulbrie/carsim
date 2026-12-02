@@ -134,7 +134,13 @@ See README.md for the layout. Notes:
   and the main roads alone and stay inside it, a main road's heights never depend on local roads (a test builds tiles in
   two orders and compares). A road's metre points (`fine`) are made when asked and dropped for the latest 400: never keep
   one and assume it is still the cached one. The tiles of roads (`edgesIn`) are the interface an importer of a real
-  place (Cluj-Napoca, OpenStreetMap and an elevation map) will give the same edges and junctions through.
+  place gives the same edges and junctions through.
+  A real place (#395, README: A real place) is `public/sim/region-data.js` reading `public/regions/<name>/` (made by
+  `scripts/regions/import-osm.mjs`): the same R with `R.real`, `R.terrain(x, z)` (the sim's ground there instead of the
+  countryside's hills, `regRoads`), `e.label` (its road number and name), junction ids `N<n>`, `e.ends[k]` as `{ node }`
+  (no towns: code that reads `e.ends[k].town` must allow for none), classes `motorway` and `ramp` beside `main` and
+  `local`, `e.oneway`. North is −z there (the projection), so the minimap is drawn north up (`mapB.s < 0`). The files
+  keep OpenStreetMap's and Copernicus's attribution, and the card shows it while driving there: keep both.
 - Traffic on a region (#392, `region-traffic.py` + `region-traffic-block.js`): a region's traffic car has a route (`T.rt.pts`,
   `{ e, i, dir }` of the region's fine points; `T.g` its place along it in metres; `T.rt.jx` the junctions on it) and, in the
   world, a way of its own (`T.way`, botPath's shape with `limK` and `laneE`, which `aiLimits` and `aiLane` read before the

@@ -802,6 +802,33 @@ network or the scripted driver; an accident stays where it happened, hazards on)
 - The minimap has a dot for each (amber while it waits, red after an accident); `state()` in a region has `contacts` and
   `traffic`: `{ cars, list: [{ car, road, distance, speed, net, waits, accident }] }` for those in the world.
 
+### A real place: Cluj-Napoca (#395)
+
+The menu's **Cluj-Napoca** (after Region) is the city and its surroundings, 100 × 100 km, with their real roads and hills:
+the same region in the sim (`END.reg`), its roads and ground from files instead of a seed.
+
+- **The files** (`public/regions/cluj/`: `roads.json.gz` 2.7 MB, `terrain.bin.gz` 3.8 MB) are made by
+  `node scripts/regions/import-osm.mjs --pbf romania-latest.osm.pbf --dem <dir> --name cluj --title "Cluj-Napoca"
+  --center 46.76972,23.58972` (about a minute; no dependencies: `scripts/regions/geo.mjs` reads the .osm.pbf and the
+  GeoTIFFs itself) from two downloads that don't go in git: Geofabrik's extract of Romania (OpenStreetMap, ODbL) and the
+  six 1° tiles of the Copernicus DEM GLO-30 the region touches (`cop_N46_00_E023.tif`...: the S3 bucket
+  `copernicus-dem-30m`). Another place is another `--name` / `--center` and an entry in `REG_PLACES`.
+- **The ground**: the elevation map every 25 m, **opened** (the least over ±75 m, then the most: GLO-30 is a surface
+  model, with the city's buildings and the trees on it, and roads are on the ground) and smoothed, kept every 50 m in
+  quarter metres above the centre (Piața Unirii, 346 m), with the countryside's finest ripples added in the sim. The
+  projection is equirectangular about the centre: x east, north is −z (the minimap is north up).
+- **The roads** (39,000 pieces, 9,100 km): motorways and their slip roads, trunk, primary, secondary and tertiary roads (a
+  main road's look), unclassified and residential streets (a local road's); no tracks, service roads, paths or tunnels.
+  Each OSM way is cut at every node it shares with another road: a junction, all its roads pinned there to the ground's
+  height round the node. A road's width comes from its class and `lanes`, its limit from `maxspeed`, else Romania's
+  (50 in a place, 90 outside, 100 on a trunk road, 130 on a motorway), lower in a tight bend as anywhere; one-way roads
+  (and motorway carriageways, roundabouts) are not offered the wrong way at a junction. A bridge goes straight from end
+  to end over the ground (the ground is filled under it for now: bridges come with #391). The card shows the road's
+  number and name (`DN1 · Piața Unirii`) and the attribution; the map's places are OSM's cities, towns and villages.
+- **Not yet**: the city as a city (buildings: #394), routes on it (the planner is region-gen.js's, to be attached to any
+  region's R), its motorway's bridges (#391), `createSim({ region: '@cluj' })` in the simulator module. The traffic of
+  #392 reads the same R and takes `N` junctions as give-way by class, but it was not tried on Cluj yet.
+
 ## Normal driving and traffic (#383)
 
 The TNN lab trains a network to race round a course. **Driving: normal** (the Training group's select; `AI_CFG.style`) trains
@@ -1378,6 +1405,7 @@ A redeploy restarts the process: races in progress end, and the browsers reconne
 | `scripts/patches/road-ahead.py` | the road ahead as network inputs: its sides, its tilt and the climb to it at 6, 15, 30, 50 and 100 m |
 | `scripts/patches/endless.py`, `endless-block.js` | the endless road: one road from a seed, built ahead of the car as the world moves with it; runs by distance |
 | `scripts/patches/routes.py`, `route-block.js` | routes in a region: the region's map (F) to pick A and B, the route driven with its turns, its clock and its record per route and car (#390) |
+| `scripts/regions/import-osm.mjs`, `geo.mjs`, `public/sim/region-data.js`, `public/regions/` | a real place as a region (#395): the importer (OpenStreetMap's roads, Copernicus's elevation map), its files, and their reader for the sim |
 | `public/sim/region-gen.js`, `scripts/patches/region.py`, `region-block.js` | a region: a road network 100 km on a side from a seed (towns, main and local roads, junctions, heights, limits), driven in the endless road's moving world (#388) |
 | `scripts/patches/traffic.py`, `traffic-block.js` | normal driving in the lab (its lane, the speed limits, the car ahead: the input `lead`) and the endless road's traffic, both ways, each model driven by its own normal-driving network (#383) |
 | `scripts/patches/replay-world.py` | a replay in the world it was driven in: the endless road's world follows the replay's car and comes back; the tape dropped when the world is another; the tire marks whole at a move of the world (#384) |

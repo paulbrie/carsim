@@ -13,16 +13,20 @@
 const REG = { R: null, mod: null, seed: null, cur: null, odo: 0, zoom: 1, lims: null, pe: null, pi: null, pd: null };
 const REG_ZOOMS = [600, 1200, 2500, 5000, 10000, 25000, 100000];   // the minimap's width, m
 const REG_RAD = { main: END_RAD, local: 18 };                      // the ground shaped for a road out to so far from its middle
+REG_RAD.motorway ??= END_RAD; REG_RAD.ramp ??= 18;                  // (#395: a real place's motorways and slip roads)
+// a real place (#395): its files made by scripts/regions/import-osm.mjs (public/regions/<name>/), read by region-data.js
+const REG_PLACES = [{ name: 'cluj', title: 'Cluj-Napoca' }];
+const regDataLoad = async () => REG.dmod ||= await import(new URL('region-data.js', import.meta.url).href);
 const regLoad = async () => REG.mod ||= await import(new URL('region-gen.js', import.meta.url).href);
 const regKm = m => endKm(m);
-// the region from the menu (seed: the region; a new one if none)
+// the region from the menu (seed: the region; a new one if none; '@name': a real place's)
 async function regStart(seed) {
   if (!endCan() || REG.busy) return;
   REG.busy = true; showBusy('Building the region…');
   try {
-    const mod = await regLoad();
     seed = String(seed || endNewSeed());
-    if (!REG.R || REG.R.seed !== seed) REG.R = mod.createRegion({ seed, terrain: endTerrain });
+    if (seed[0] === '@') { showBusy('Loading ' + (REG_PLACES.find(p => '@' + p.name === seed)?.title || seed.slice(1)) + '…'); if (!REG.R || REG.R.seed !== seed) REG.R = await (await regDataLoad()).loadPlace(new URL(`../regions/${seed.slice(1)}/`, location.href)); }
+    else { const mod = await regLoad(); if (!REG.R || REG.R.seed !== seed) REG.R = mod.createRegion({ seed, terrain: endTerrain }); }
   } catch (e) { REG.busy = false; showBusy(''); flash('The region could not be built: ' + e.message, '#ff8a7a', 4); return; }
   REG.busy = false; showBusy('');
   if (!endCan()) return;
@@ -50,6 +54,8 @@ function regOff() { END.reg = null; REG.lims = null; REG.cur = null; }
 // the cells i0..i1, j0..j1 (their hills and grass just built): every road near them, by the one whose edge is nearest
 function regRoads(i0, i1, j0, j1) {
   const E = END, R = REG.R, D = E.D, ox = E.ox - HALF, oz = E.oz - HALF, rc = Math.ceil(END_RAD / CELL), span = 2 * rc + 1;
+  // (#395) a real place's ground: its elevation map (the importer's, opened and smoothed), with the countryside's finest ripples
+  if (R.real) for (let j = j0; j <= j1; j++) { const z = oz + j * CELL; for (let i = i0; i <= i1; i++) { const x = ox + i * CELL; B[j * V + i] = R.terrain(x, z) + 0.12 * n1(x / 6.5, z / 6.5) + 0.03 * n2(x / 1.9, z / 1.9); } }
   const x0 = ox + i0 * CELL - END_RAD, x1 = ox + i1 * CELL + END_RAD, z0 = oz + j0 * CELL - END_RAD, z1 = oz + j1 * CELL + END_RAD;
   const roads = R.edgesIn(x0, z0, x1, z1); if (!roads.length) return;   // (ox + i * CELL: a cell's place in the world's own metres)
   const w = i1 - i0 + 1, n = w * (j1 - j0 + 1);
@@ -249,7 +255,7 @@ function regSigns() {
         if (L[i] === L[prev]) continue;
         put('v' + L[i], i, 2);
         if (e.cls === 'main' && L[i] === 50) {                         // (into a town: its name, a little after)
-          const t = REG.R.towns[e.ends[dir > 0 ? 1 : 0].town], near = Math.hypot(F.X[i] - t.x, F.Z[i] - t.z) < t.radius + 60;
+          const t = REG.R.towns[e.ends[dir > 0 ? 1 : 0]?.town], near = t && Math.hypot(F.X[i] - t.x, F.Z[i] - t.z) < t.radius + 60;
           if (near) put('n:' + t.name, clamp(i + 8 * dir, 0, F.n - 1), 1.7);
         }
       }
@@ -375,6 +381,7 @@ function regBendAhead(s, far = 300) {
 // the road the car is on, as people say it: "main road Haga – Groatad", "local road off it"
 function regRoadName(e) {
   if (!e) return 'off the road';
+  if (e.label) return e.label;                                       // (#395: a real road's ref and name)
   const T = REG.R.towns;
   if (e.cls === 'main') return `${T[e.ends[0].town].name} – ${T[e.ends[1].town].name}`;
   if (e.cls === 'motorway' && e.W) return `${e.W.name} motorway, to ${T[e.ends[1].town].name}`;   // (#391)
@@ -385,7 +392,7 @@ function regRoadName(e) {
 // the town ahead on this road, and how far
 function regTownAhead() {
   if (REG.cur?.e.cls === 'motorway' && REG.cur.e.W) return regExitAhead(REG.cur);      // (#391: its next exit)
-  const c = REG.cur; if (!c || c.e.cls !== 'main') return null;
+  const c = REG.cur; if (!c || c.e.cls !== 'main' || c.e.ends[c.dir > 0 ? 1 : 0]?.town == null) return null;
   const F = REG.R.fine(c.e), t = REG.R.towns[c.e.ends[c.dir > 0 ? 1 : 0].town], m = (c.dir > 0 ? F.n - 1 - c.i : c.i) * F.ds;
   return { name: t.name, m };
 }
@@ -402,10 +409,10 @@ function regHud() {
   const R = END.run, m = endDist(), t = endTime(), more = !!MP_FOLD.more, c = REG.cur, ta = regTownAhead();
   const pad = (s, n) => String(s).padStart(n, ' ');
   const nm = AI.drive ? aiNetMark() : null, who = nm ? `<div style="color:#58d6e6;font-size:11px">${nm.id ? `the network ${mpEsc(nm.name)} drives` : 'a network drives (not saved)'}</div>` : '';
-  timerEl.innerHTML = `<div class="lt">REGION · ${mpEsc(REG.seed)}${R?.over === 'wrecked' ? ' · <span style="color:#ffb0a6">WRECKED</span>' : ''}</div>
+  timerEl.innerHTML = `<div class="lt">${REG.R.real ? mpEsc(REG.R.title.toUpperCase()) : `REGION · ${mpEsc(REG.seed)}`}${R?.over === 'wrecked' ? ' · <span style="color:#ffb0a6">WRECKED</span>' : ''}</div>
     <div class="cur fold" data-fold="more" title="${more ? 'Hide' : 'Show'} the region's details" style="white-space:pre">${pad((m / 1000).toFixed(2), 6)} km</div>
     <div class="row"><span>TIME ${fmt(t)}</span><span>${Math.round(Math.abs(car.vel.dot(fwd)) * 3.6)} km/h</span></div>
-    <div style="font-size:11px;opacity:.8;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${mpEsc(regRoadName(c?.e))}">${END.off > 12 ? 'off the road' : mpEsc(regRoadName(c?.e))}</div>${who}${!more ? '' : `
+    <div style="font-size:11px;opacity:.8;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${mpEsc(regRoadName(c?.e))}">${END.off > 12 ? 'off the road' : mpEsc(regRoadName(c?.e))}</div>${REG.R.real ? `<div style="font-size:10px;opacity:.55" title="${mpEsc(REG.R.attribution)}">© OpenStreetMap contributors · Copernicus DEM</div>` : ''}${who}${!more ? '' : `
     <div class="row" style="font-size:12px;margin-top:4px"><span>${t > 1 ? Math.round(m / t * 3.6) : 0} km/h average</span><span>${REG.R.km} × ${REG.R.km} km</span></div>
     <div class="row" style="font-size:12px${R?.fast > 0.5 ? ';color:#ffb27a' : ''}"><span>over the limit ${R ? R.fast.toFixed(1) : '0.0'} s</span><span>map: − / =</span></div>
     <div class="row" style="margin-top:6px"><button type="button" data-reg="new" title="Another region">New region</button><button type="button" data-reg="restart" title="Back to the start (T)">Restart</button></div>`}`;
@@ -424,7 +431,7 @@ function regHud() {
 // the minimap: the roads around the car (REG_ZOOMS[REG.zoom] across; the local ones up to 5 km), the towns, the car
 function regMap() {
   const c = mapCtx, W = mapCv.width, span = REG_ZOOMS[REG.zoom], s = (W - 32) / span, E = END, R = REG.R;
-  mapB = { x0: car.pos.x - span / 2, z0: car.pos.z - span / 2, s, ox: 16, oz: 16 };
+  mapB = { x0: car.pos.x, z0: car.pos.z, s: -s, ox: W / 2, oz: mapCv.height / 2 };   // (#395: north up, east right; mapXY with a negative scale)
   c.clearRect(0, 0, W, mapCv.height);
   const wx0 = car.pos.x + E.ox - span / 2, wz0 = car.pos.z + E.oz - span / 2, wx1 = wx0 + span, wz1 = wz0 + span;
   const roads = span <= 5000 ? R.edgesIn(wx0, wz0, wx1, wz1) : R.mains.concat((R.motorways || []).map(W => W.a)).filter(e => e.bb[0] <= wx1 && e.bb[2] >= wx0 && e.bb[1] <= wz1 && e.bb[3] >= wz0);
@@ -446,7 +453,7 @@ function regMap() {
     const [x, y] = mapXY(t.x - E.ox, t.z - E.oz); c.beginPath(); c.arc(x, y, Math.max(span > 20000 ? 1.6 : 3, Math.min(14, t.radius * s)), 0, TAU); c.fill();
   }
   const [cx, cy] = mapXY(car.pos.x, car.pos.z), h = Math.atan2(fwd.x, fwd.z);
-  c.save(); c.translate(cx, cy); c.rotate(-h); c.fillStyle = '#ff3b30'; c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.fill(); c.restore();
+  c.save(); c.translate(cx, cy); c.rotate(Math.PI - h); c.fillStyle = '#ff3b30'; c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.fill(); c.restore();
   c.fillStyle = 'rgba(255,255,255,.8)'; c.font = '600 18px system-ui, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'bottom';
   c.fillText(span >= 1000 ? span / 1000 + ' km' : span + ' m', 10, mapCv.height - 6);
 }
@@ -456,12 +463,19 @@ if (!AI_WK) timerEl.addEventListener('pointerdown', e => {
 });
 // the menu's card for it, after the endless road's
 function regCard(grid) {
-  const b = document.createElement('button'); b.type = 'button'; b.className = 'trk' + (END.reg ? ' on' : ''); b.disabled = !!TRK.busy || REG.busy;
-  const last = trkGet('carsim.region')?.seed;
-  b.innerHTML = `<svg viewBox="0 0 120 72" aria-hidden="true"><path d="M8 62L34 40L62 50L92 20L114 30M34 40L40 10M62 50L70 66M92 20L76 8" class="bed"/><path d="M8 62L34 40L62 50L92 20L114 30M34 40L40 10M62 50L70 66M92 20L76 8" class="ln"/><circle cx="34" cy="40" r="4" class="st"/><circle cx="92" cy="20" r="4" class="st"/></svg><b>Region</b><small>${END.reg ? `region ${mpEsc(REG.seed)} · click: a new one` : last ? `region ${mpEsc(last)} · 100 × 100 km` : '100 × 100 km of roads and towns'}</small>`;
+  const gen = END.reg && !REG.R?.real, b = document.createElement('button'); b.type = 'button'; b.className = 'trk' + (gen ? ' on' : ''); b.disabled = !!TRK.busy || REG.busy;
+  const last = trkGet('carsim.region')?.seed, lastGen = last && last[0] !== '@' ? last : null;
+  b.innerHTML = `<svg viewBox="0 0 120 72" aria-hidden="true"><path d="M8 62L34 40L62 50L92 20L114 30M34 40L40 10M62 50L70 66M92 20L76 8" class="bed"/><path d="M8 62L34 40L62 50L92 20L114 30M34 40L40 10M62 50L70 66M92 20L76 8" class="ln"/><circle cx="34" cy="40" r="4" class="st"/><circle cx="92" cy="20" r="4" class="st"/></svg><b>Region</b><small>${gen ? `region ${mpEsc(REG.seed)} · click: a new one` : lastGen ? `region ${mpEsc(lastGen)} · 100 × 100 km` : '100 × 100 km of roads and towns'}</small>`;
   b.title = 'A region of 100 × 100 km: towns, the main roads between them, local roads, their junctions. Drive anywhere (- and = zoom the map).';
-  b.addEventListener('click', () => { b.blur(); regStart(END.reg ? endNewSeed() : last || endNewSeed()); });
+  b.addEventListener('click', () => { b.blur(); regStart(END.reg && !REG.R?.real ? endNewSeed() : lastGen || endNewSeed()); });
   grid.append(b);
+  for (const p of REG_PLACES) {                                        // (#395: real places)
+    const on = END.reg && REG.seed === '@' + p.name, c = document.createElement('button'); c.type = 'button'; c.className = 'trk' + (on ? ' on' : ''); c.disabled = !!TRK.busy || REG.busy;
+    c.innerHTML = `<svg viewBox="0 0 120 72" aria-hidden="true"><path d="M6 44C30 40 44 30 60 34S92 46 114 30M60 34L58 8M60 34L66 66M30 41L22 64" class="bed"/><path d="M6 44C30 40 44 30 60 34S92 46 114 30M60 34L58 8M60 34L66 66M30 41L22 64" class="ln"/><circle cx="60" cy="34" r="4.5" class="st"/></svg><b>${mpEsc(p.title)}</b><small>its real roads and hills · 100 × 100 km</small>`;
+    c.title = `${p.title} and its surroundings, 100 × 100 km: the roads from OpenStreetMap, the ground from the Copernicus elevation map. Drive anywhere (- and = zoom the map).`;
+    c.addEventListener('click', () => { c.blur(); regStart('@' + p.name); });
+    grid.append(c);
+  }
 }
 
 // ---------- the motorway (#391): its bridges, their decks, its barrier, its exits ----------

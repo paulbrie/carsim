@@ -36,9 +36,10 @@ See README.md for the layout. Notes:
   the endless road (#380: one road from a seed, the world moving with the car; the code is `endless-block.js`) `endless.py`,
   the look-ahead marks drawn smoothly (#382: `aiLookPt`; what the network reads is unchanged) `look-marks.py`,
   normal driving and the endless road's traffic (#383: the lab's driving: normal, `aiLane`, `aiLimits`, the input `lead`; the cars, `TRAF`; the code is `traffic-block.js`) `traffic.py`,
+  a replay in the world it was driven in (#384: the endless road's world follows the replay's car, `endAround`; the tape of one world, `rpWorld`) `replay-world.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, replay-world, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes
@@ -79,6 +80,16 @@ See README.md for the layout. Notes:
   apart), but anything drawn there goes through `aiLookPt(k, line)`, exactly that far ahead of the car between two points (drawn
   at the points, the marks hopped a metre every few frames and flickered). A decision made for another car (the rival's,
   `aiRvAct`) puts our `AI.look`, `aiLk` and `aiLd` back: a new per-decision array of what it looked at must be kept there too.
+- A replay and the world (#384, `replay-world.py`): the tape (`rp.buf`) is of one world. Whatever makes the world another
+  (a course, a ground, a road) goes through `regenerateWorld` or counts `WORLD_NO` itself, and `rpWorld` drops the tape; a
+  world that only moves its origin (the endless road: `endShift`, `endBuild`) moves the tape's positions with it. On the
+  endless road a replay moves the world (`endAround` from `playReplay` and `stopReplay`: `endShift` by any distance, further
+  than the world is wide too, and backwards), so **`endShift` is not only the driver's car going forward 16 m**: what it
+  moves must stand a jump of a kilometre and the jump back (the place the replay returns to, `rp.save.pos`, is moved
+  there while `rp.on`), and nothing in a replay may count as driving (`endLap` doesn't run: the run's distance stands).
+  A buffer of positions moved wholesale at a shift (the skid marks') must name its whole range to three.js
+  (`clearUpdateRanges`, `addUpdateRange(0, …)`): `needsUpdate` alone sends only the ranges already waiting, and the rest
+  stayed 16 m off.
 - The endless road (#380, `endless.py` + `endless-block.js`): while `END.on` the world's origin is `END.ox` / `END.oz` (a
   cell's ground is at x + END.ox, z + END.oz) and `endShift` moves everything by whole 16 m chunks: **anything new that keeps
   a position in the world between frames (a mesh, a particle, a remembered point) must be moved there too**, or it jumps 16 m.

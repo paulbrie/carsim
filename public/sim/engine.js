@@ -24,6 +24,7 @@ const B = new Float32Array(V * V), H = new Float32Array(V * V), C = new Float32A
 const M = new Uint8Array(V * V);       // painted ground type per cell: 0 = course base, 1 = sand, 2 = earth
 // the endless road (#380, endless-block.js): on, its road and the world's origin; END_U the ground's textures' offsets for it
 const END = { on: false, ox: 0, oz: 0, todo: [] };
+let WORLD_NO = 0;                      // (#384) the worlds built so far (a course, a ground, an endless road): a replay's tape is of one (rpWorld)
 const END_U = { uv: { value: new THREE.Vector2() }, w: { value: new THREE.Vector2() } };
 
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -3615,6 +3616,7 @@ function updateEditor(dt) {
 function showBusy(msg) { const el = document.getElementById('busy'); el.textContent = msg; el.style.display = msg ? 'flex' : 'none'; }
 function regenerateWorld() {
   endOff();                                                            // (#380: off the endless road)
+  WORLD_NO++;                                                          // (#384: what was driven before was in another world)
   aiHalt(false, 'the world was rebuilt (another course, ground or map)');
   TRACK = buildTrack(COURSE.wp);
   generateTerrain();
@@ -6278,12 +6280,13 @@ function endTex() { END_U.uv.value.set((END.ox % 220) / 2.2, (END.oz % 220) / 2.
 function endShift(dI, dJ) {
   endFlush();                                                          // (strips still to build moved with the rest: done first)
   const E = END, o = dJ * V + dI, dx = dI * CELL, dz = dJ * CELL, T = [performance.now()], tick = () => T.push(performance.now());
-  for (const A of [B, H, C, M, RM, GRASS, E.D, E.I, AI.freshC].filter(Boolean)) { if (o > 0) A.copyWithin(0, o); else A.copyWithin(-o, 0, A.length + o); }
+  const far = Math.abs(dI) >= N || Math.abs(dJ) >= N;                  // (#384: further than the world is wide, endAround's: nothing of it is kept)
+  if (!far) for (const A of [B, H, C, M, RM, GRASS, E.D, E.I, AI.freshC].filter(Boolean)) { if (o > 0) A.copyWithin(0, o); else A.copyWithin(-o, 0, A.length + o); }
   E.ox += dx; E.oz += dz; endTex();
   // the new strips: the edge's height for now, no road; to build, a slice at a time
-  const strips = [];
-  if (dI) { const a = dI > 0 ? N - dI + 1 : 0, b = dI > 0 ? N : -dI - 1, e = dI > 0 ? a - 1 : b + 1; for (let j = 0; j <= N; j++) { const r = j * V; H.fill(H[r + e], r + a, r + b + 1); B.fill(B[r + e], r + a, r + b + 1); RM.fill(0, r + a, r + b + 1); M.fill(0, r + a, r + b + 1); } strips.push([a, b, 0, N]); }
-  if (dJ) { const a = dJ > 0 ? N - dJ + 1 : 0, b = dJ > 0 ? N : -dJ - 1, e = (dJ > 0 ? a - 1 : b + 1) * V; for (let j = a; j <= b; j++) { H.copyWithin(j * V, e, e + V); B.copyWithin(j * V, e, e + V); RM.fill(0, j * V, j * V + V); M.fill(0, j * V, j * V + V); } strips.push([0, N, a, b]); }
+  const strips = far ? [[0, N, 0, N]] : [];
+  if (dI && !far) { const a = dI > 0 ? N - dI + 1 : 0, b = dI > 0 ? N : -dI - 1, e = dI > 0 ? a - 1 : b + 1; for (let j = 0; j <= N; j++) { const r = j * V; H.fill(H[r + e], r + a, r + b + 1); B.fill(B[r + e], r + a, r + b + 1); RM.fill(0, r + a, r + b + 1); M.fill(0, r + a, r + b + 1); } strips.push([a, b, 0, N]); }
+  if (dJ && !far) { const a = dJ > 0 ? N - dJ + 1 : 0, b = dJ > 0 ? N : -dJ - 1, e = (dJ > 0 ? a - 1 : b + 1) * V; for (let j = a; j <= b; j++) { H.copyWithin(j * V, e, e + V); B.copyWithin(j * V, e, e + V); RM.fill(0, j * V, j * V + V); M.fill(0, j * V, j * V + V); } strips.push([0, N, a, b]); }
   for (const [i0, i1, j0, j1] of strips) for (let k = 0; k < 4; k++) {    // (four slices each: a few ms a step)
     if (i1 - i0 > j1 - j0) { const w = Math.ceil((i1 - i0 + 1) / 4); if (i0 + k * w <= i1) E.todo.push([i0 + k * w, Math.min(i1, i0 + k * w + w - 1), j0, j1]); }
     else { const w = Math.ceil((j1 - j0 + 1) / 4); if (j0 + k * w <= j1) E.todo.push([i0, i1, j0 + k * w, Math.min(j1, j0 + k * w + w - 1)]); }
@@ -6311,10 +6314,13 @@ function endShift(dI, dJ) {
   tv.u = -1;
   for (let i = 0; i < MAXP; i++) { pPos[i * 3] -= dx; pPos[i * 3 + 2] -= dz; }
   for (let i = 0; i < skidPos.length; i += 3) { skidPos[i] -= dx; skidPos[i + 2] -= dz; }
-  skidGeo.attributes.position.needsUpdate = true;
+  // (#384) all of the marks' buffer to the GPU, as a range: with a range left by a mark laid this frame (flushSkids),
+  // or added by one before the next render, three.js sends the ranges alone, and the other marks stayed 16 m off
+  { const A = skidGeo.attributes.position; A.clearUpdateRanges(); if (skidCount) A.addUpdateRange(0, skidCount * 18); A.needsUpdate = true; }
   for (const L of skidLast.values()) { L.x -= dx; L.z -= dz; }
   for (const d of debris) { d.m.position.x -= dx; d.m.position.z -= dz; }
   for (const f of rp.buf) { f.p[0] -= dx; f.p[2] -= dz; }
+  if (rp.on) { rp.save.pos.x -= dx; rp.save.pos.z -= dz; }             // (#384: where the driver's car is, for the replay's end)
   for (const it of SCN.items) { it.x -= dx; it.z -= dz; }               // (what the car meets: by 8 m cells, again)
   SCN.grid.clear(); for (const it of SCN.items) if (it.r) { const key = scnKey(Math.floor(it.x / 8), Math.floor(it.z / 8)); let L = SCN.grid.get(key); if (!L) SCN.grid.set(key, L = []); L.push(it); }
   tick(); endSlice(); tick();
@@ -6330,7 +6336,9 @@ function endFlush() { while (END.todo.length) endWork(); }
 // the world around the road's point s, built whole (a start)
 function endBuild(s) {
   const E = END; endGrow(s + 1);
+  const tx = E.ox, tz = E.oz;
   E.ox = Math.round(E.X[s] / 16) * 16; E.oz = Math.round(E.Z[s] / 16) * 16; endTex();
+  for (const f of rp.buf) { f.p[0] += tx - E.ox; f.p[2] += tz - E.oz; }   // (#384: the tape, in the new origin's metres; another road's is dropped, rpWorld)
   if (!E.D) { E.D = new Float32Array(V * V); E.I = new Int32Array(V * V); }
   if (!AI_WK && paintU.value) { paintCanvas.getContext('2d').clearRect(0, 0, 4096, 4096); paintU.value.needsUpdate = true; }   // (the course's lines: gone)
   SCN.D = E.D; BRIDGES.length = 0;                                     // (no bridges on it, nor the course's posts and flags)
@@ -6373,6 +6381,26 @@ function endOver(why) {
     flash(`${why === 'wrecked' ? 'Wrecked' : why === 'stuck' ? 'Stuck' : 'Run over'} after ${endKm(m)}: a new best on this road (${who})`, '#7dff9a', 5);
   } else flash(`${why === 'wrecked' ? 'Wrecked' : why === 'stuck' ? 'Stuck' : 'Run over'} after ${endKm(m)}${b ? ` (best ${endKm(b.m)})` : ''}`, '#ffd27d', 5);
   if (AI.drive) { AI.drive = false; aiShow(); }
+}
+// (#384) The world kept around the car wherever it is put: a replay's car (it goes back along the road, and jumps: the
+// tape's start, 5 s on or back), then the driver's again when the replay ends. Near (within END_NEAR of the middle):
+// endLap's moves, a chunk at a time, the strips built over the next frames. From further the car's place on the road
+// is looked for afresh (endSeek) and what comes into the world is built at once, the ground drawn with it: the car is
+// in the middle of it, not a fog away.
+const END_NEAR = 48;
+function endSeek() {
+  const E = END, x = car.pos.x + E.ox, z = car.pos.z + E.oz, g = endAt(endProg(x, z));   // (the road only ever goes further along its way)
+  let bi = g, bd = Infinity;
+  for (let s = Math.max(0, g - 300); s <= g + 300; s++) { if (s >= E.X.length) endGrow(s + 50); const d = (E.X[s] - x) ** 2 + (E.Z[s] - z) ** 2; if (d < bd) { bd = d; bi = s; } }
+  E.sCar = bi; E.off = Math.sqrt(bd);
+}
+function endAround() {
+  const E = END, sx = Math.abs(car.pos.x) > END_SHIFT ? Math.trunc(car.pos.x / 16) * 16 : 0, sz = Math.abs(car.pos.z) > END_SHIFT ? Math.trunc(car.pos.z / 16) * 16 : 0;
+  const jump = Math.max(Math.abs(sx), Math.abs(sz)) > END_NEAR;
+  if (jump) endSeek(); else endFollow();
+  if (sx || sz) { endShift(sx / CELL, sz / CELL); if (jump) { endFlush(); refreshChunks(car.pos.x, car.pos.z); } }
+  else if (Math.abs(E.sCar - E.sl.ref) > 100) endSlice();
+  else endWork();
 }
 // each step (updateLap's place): the run, the world kept around the car
 function endLap(dt) {
@@ -6425,7 +6453,7 @@ function endStart(seed) {
     if (!MP.on && !trkNow()) trkSet('carsim.course.mine', COURSE);    // (this browser's own course, to come back to)
   }
   clearBots();
-  endRoad(seed || endNewSeed()); endGrow(200);
+  endRoad(seed || endNewSeed()); endGrow(200); WORLD_NO++;
   const keep = !!AI.w;
   END.on = true; ROAD = true; SURF = SURFACES.earth;
   COURSE = { wp: [0, 100, 200].map(s => [+(END.X[s]).toFixed(2), +(END.Z[s]).toFixed(2)]), base: 'earth', road: true, ops: [], bridges: [], noBridge: [], endless: END.seed };
@@ -6525,7 +6553,11 @@ if (PV.id && /^[a-z0-9]{12}$/.test(PV.id)) aiPreviewStart(PV.id);      // (#336)
 
 /* ---------- replays: the last 90 s of driving, recorded at 30 Hz ---------- */
 const RP_MAX = 10800, rp = { buf: [], on: false, t: 0, speed: 1, paused: false, save: null, lastRec: -1, el: null, cam: 0 };
+// (#384) the tape is of one world: what was driven in another (a course, a ground, an endless road before this one) is
+// dropped, it was played back through this one's hills
+function rpWorld() { if (rp.world !== WORLD_NO) { rp.world = WORLD_NO; rp.buf.length = 0; rp.lastLap = null; } }
 function recordFrame() {
+  rpWorld();
   if (simTime - rp.lastRec < 1 / 30 - 1e-6) return; rp.lastRec = simTime;
   const E = car.eng;
   rp.buf.push({ t: simTime, bots: BOTS.list.length ? BOTS.list.map(b => [b.pos.x, b.pos.y, b.pos.z, b.q.x, b.q.y, b.q.z, b.q.w, b.spin, b.steer]) : null, veh: VEH.key, p: car.pos.toArray(), q: car.q.toArray(), v: car.vel.toArray(), steer: car.steer, rpm: E.rpm, gear: E.gear, rev: E.reverse, load: E.load, cut: E.cut, thr: car.throttle,
@@ -6533,6 +6565,7 @@ function recordFrame() {
   if (rp.buf.length > RP_MAX) rp.buf.splice(0, rp.buf.length - RP_MAX);
 }
 function startReplay() {
+  rpWorld();
   if (rp.buf.length < 30) { flash('Nothing to replay yet: drive first', '#ffd88a', 1.8); return; }
   const E = car.eng;
   rp.save = { veh: VEH.key, pos: car.pos.clone(), q: car.q.clone(), vel: car.vel.clone(), w: car.w.clone(), steer: car.steer, throttle: car.throttle,
@@ -6548,6 +6581,7 @@ function stopReplay() {
   if (VEH.key !== S.veh) showVehicle(S.veh);
   car.pos.copy(S.pos); car.q.copy(S.q); car.vel.copy(S.vel); car.w.copy(S.w); car.steer = S.steer; car.throttle = S.throttle; Object.assign(car.eng, S.eng);
   car.wheels.forEach((W, i) => Object.assign(W, S.wheels[i]));
+  if (END.on) endAround();                                             // (#384: and back around the car where it is)
   setCamMode(S.cam === 6 || S.cam === 3 ? 0 : S.cam); camera.fov = 62; camera.updateProjectionMatrix();
   acc = 0;
 }
@@ -6575,6 +6609,7 @@ function playReplay(dt) {
   const A = B[lo], C = B[hi], f = C.t > A.t ? clamp((rp.t - A.t) / (C.t - A.t), 0, 1) : 0;
   if (A.veh !== VEH.key) showVehicle(A.veh);
   car.pos.fromArray(A.p).lerp(v1.fromArray(C.p), f);
+  if (END.on) endAround();                                             // (#384: the endless road's world, around the car where it was then)
   car.q.copy(rqA.fromArray(A.q)).slerp(rqB.fromArray(C.q), f);
   car.vel.fromArray(A.v).lerp(v1.fromArray(C.v), f);
   car.steer = lerp(A.steer, C.steer, f); car.throttle = A.thr;
@@ -10887,6 +10922,7 @@ setTimeout(() => {
   Object.assign(window.__sim, { aiFollow, aiFollowing, aiMyLap, aiKeepLap, aiLapClean, aiLapProfile, aiMapCmp });   // (a lap to follow, #340)
   Object.assign(window.__sim, { setup: SETUP });
   Object.assign(window.__sim, { see: SEE });                                      // (what it sees on the track, #360: for tests)                                  // (the Car setup drawer, ui.js)
+  Object.assign(window.__sim, { replay: { rp, start: startReplay, stop: stopReplay, play: playReplay }, skidGeo });   // (#384)
   Object.assign(window.__sim, { renderer });                                      // for the Claude bridge's screenshots (bridge.js)
   Object.assign(window.__sim, { aiDemo, aiSaveServer, aiForget, aiPool: AI_POOL, aiGT, aiGroundBack });   // (aiGT, aiGroundBack: tests)
   if (AI_WK) Object.assign(self, { __aiwServe: aiWorkerServe, __aiwHash: aiGroundHash });   // (a worker's engine: ready for its jobs)

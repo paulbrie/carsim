@@ -112,6 +112,68 @@ test('carsim.mjs: the road ahead as inputs (#379): its sides, its tilt and the c
   } finally { b.dispose(); }
 });
 
+test('carsim.mjs: the endless road replayed (#384): the world goes where the tape\'s car was, and back; the marks go with the world whole', async () => {
+  const a = await M.createSim({ car: 'rs6', endless: 'e384' });
+  try {
+    const S = a.raw, E = S.endless.END, R = S.replay, rp = R.rp, car = S.car, G = S.skidGeo.attributes;
+    assert.ok(R && rp && G.position, 'the replay and the marks, for tests');
+    // along the road by its points (the one 8 m and half a second ahead), within its limits; each step a frame: what
+    // the marks had to send is sent (a render clears the ranges), then the step, then the tape's new frame noted
+    const tape = [], moves = [], wrap = e => e > Math.PI ? e - 2 * Math.PI : e < -Math.PI ? e + 2 * Math.PI : e;
+    const drive = (n, hb) => {
+      for (let i = 0; i < n; i++) {
+        const v = car.vel.length(), s = E.sCar + Math.round(8 + 0.5 * v), q = car.q, lim = Math.min(24, S.endless.lim(E.sCar) / 3.6), ox = E.ox, oz = E.oz;
+        const e = wrap(Math.atan2(E.X[s] - E.ox - car.pos.x, E.Z[s] - E.oz - car.pos.z) - Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)));
+        for (const k of ['position', 'color', 'uv']) G[k].clearUpdateRanges();
+        const quads = S.skidMarks().count;
+        a.step({ throttle: v < lim ? 0.7 : 0, brake: v > lim + 3 ? 0.5 : 0, steer: Math.max(-1, Math.min(1, e * 2.5)), handbrake: !!hb });
+        if (E.ox !== ox || E.oz !== oz) moves.push({ hb: !!hb, laid: S.skidMarks().count - quads, quads: S.skidMarks().count, ranges: G.position.updateRanges.map(r => [r.start, r.count]) });
+        const fr = rp.buf[rp.buf.length - 1];
+        if (fr && fr !== tape[tape.length - 1]?.fr) tape.push({ fr, t: fr.t, x: fr.p[0] + E.ox, z: fr.p[2] + E.oz, h: a.heightAt(fr.p[0], fr.p[2]), s: E.sCar });
+      }
+    };
+    drive(1200); drive(70, true); drive(700); drive(60, true); drive(240);
+    assert.ok(E.sCar > 600 && E.off < 4, `driven down the road: ${E.sCar} m, ${E.off} from its middle`);
+    // the marks: the world moved while a mark was being laid, and all of them go to the GPU again (from the first)
+    const sliding = moves.filter(m => m.hb && m.laid > 0);
+    assert.ok(sliding.length >= 2, `${sliding.length} moves of the world with a mark laid in the step`);
+    for (const m of sliding) assert.ok(m.ranges.length && m.ranges[0][0] === 0 && m.ranges[0][1] >= (m.quads - m.laid) * 18, JSON.stringify(m));
+    // the replay: wherever the tape is put, the world is around its car (within 36 m of the middle: 20 and a chunk),
+    // the ground under it the ground it drove on, and its place in the world's own metres the one recorded
+    drive(60); a.step({ throttle: 0, brake: 1, steer: 0, handbrake: true }, 300);
+    const at = () => ({ x: car.pos.x + E.ox, z: car.pos.z + E.oz, y: car.pos.y, h: a.heightAt(car.pos.x, car.pos.z), s: E.sCar, o: [E.ox, E.oz] }), before = at();
+    R.start(); rp.paused = true;
+    assert.ok(rp.on);
+    const look = k => {
+      const T = tape[k]; rp.t = T.t; R.play(0);
+      assert.ok(Math.max(Math.abs(car.pos.x), Math.abs(car.pos.z)) <= 36.01, `frame ${k}: the car ${car.pos.x.toFixed(1)}, ${car.pos.z.toFixed(1)} from the world's middle`);
+      assert.ok(Math.hypot(car.pos.x + E.ox - T.x, car.pos.z + E.oz - T.z) < 1e-6, `frame ${k}: where it was`);
+      assert.ok(Math.abs(a.heightAt(car.pos.x, car.pos.z) - T.h) < 1e-6, `frame ${k}: the ground ${a.heightAt(car.pos.x, car.pos.z)}, driven on ${T.h}`);
+      assert.ok(Math.abs(E.sCar - T.s) <= 1, `frame ${k}: the road's point ${E.sCar}, then ${T.s}`);
+    };
+    assert.ok(tape.length > 1000 && tape[0].t >= rp.buf[0].t, 'the whole drive is on the tape');
+    look(0);                                                           // (the start: further back than the world is wide)
+    assert.notDeepEqual([E.ox, E.oz], before.o, 'the world went back with it');
+    for (let k = 0; k < tape.length; k += 7) look(k);                  // (played on: a chunk at a time)
+    for (const k of [900, 40, 1100, 400, tape.length - 1, 3]) look(k); // (jumps, both ways)
+    for (let k = 600; k > 300; k -= 5) look(k);                        // (and backwards)
+    look(20); R.stop();
+    assert.ok(!rp.on);
+    const after = at();
+    assert.ok(Math.hypot(after.x - before.x, after.z - before.z) < 1e-6 && after.y === before.y && after.s === before.s, `the replay over: the car where it was (${JSON.stringify([before, after])})`);
+    assert.ok(Math.max(Math.abs(car.pos.x), Math.abs(car.pos.z)) <= 36.01, 'and the world around it again');
+    assert.ok(Math.abs(after.h - before.h) < 0.05);
+    drive(120); assert.ok(E.off < 4 && !car.wrecked, 'and it drives on');
+    // T, the same road from its start: the tape still plays where it was driven; another world: the tape is dropped
+    S.endless.restart(); drive(40);
+    R.start(); rp.paused = true; look(500); look(5); R.stop();
+    const n = rp.buf.length;
+    S.endless.start('e384b'); a.step({ throttle: 0, brake: 1 }, 20);
+    assert.ok(n > 1000 && rp.buf.length <= 12, `a new road: ${rp.buf.length} frames on the tape (${n} before)`);
+    R.start(); assert.ok(!rp.on, 'nothing of it to replay yet');
+  } finally { a.dispose(); }
+});
+
 test('carsim.mjs: the documentation\'s first drive laps the course', async () => {
   const md = fs.readFileSync(new URL('../docs/simulator.md', import.meta.url), 'utf8');
   const code = md.split('### A first drive')[1].match(/```js\n([\s\S]*?)```/)[1];

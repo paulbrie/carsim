@@ -6513,8 +6513,9 @@ function endHud() {
   trafMap(c);
   c.save(); c.translate(cx, cy); c.rotate(-h); c.fillStyle = '#ff3b30'; c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.fill(); c.restore();
 }
-if (!AI_WK) timerEl.addEventListener('click', e => {
-  const b = e.target.closest('[data-end]'); if (!b || !END.on) return;
+if (!AI_WK) timerEl.addEventListener('pointerdown', e => {           // (#385: on the press: the card is drawn afresh every frame, so a click's
+  const b = e.target.closest('[data-end]'); if (!b || !END.on || e.button) return;   // press and release met two different buttons, and none clicked)
+  e.preventDefault(); e.stopPropagation();
   b.blur(); if (b.dataset.end === 'new') endStart(endNewSeed()); else if (/^(?:[to][+-]|s[si])$/.test(b.dataset.end)) trafSet(b.dataset.end); else restartRun();
 });
 // the menu's card for it, after the tracks
@@ -10274,6 +10275,8 @@ function trafSync() {
 // ahead, the speed it aims at). A label each, kept and moved (only its text changing when it changes); every figure in a
 // field as wide as its widest so far (#368: the label keeps its size, only the digits move)
 const trafV3 = new THREE.Vector3();
+// (#385) the road card's buttons take the pointer (the card itself lets it through to the drive, as the fold's line does)
+if (!AI_WK) document.head.insertAdjacentHTML('beforeend', '<style>#timer [data-end]{pointer-events:auto;cursor:pointer}</style>');
 function trafLabels() {
   if (AI_WK) return;
   const on = END.on && !rp.on && !ed.on && (TRAF.show.speed || TRAF.show.inputs);

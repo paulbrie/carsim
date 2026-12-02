@@ -553,6 +553,8 @@ function trafSync() {
 // ahead, the speed it aims at). A label each, kept and moved (only its text changing when it changes); every figure in a
 // field as wide as its widest so far (#368: the label keeps its size, only the digits move)
 const trafV3 = new THREE.Vector3();
+// (#385) the road card's buttons take the pointer (the card itself lets it through to the drive, as the fold's line does)
+if (!AI_WK) document.head.insertAdjacentHTML('beforeend', '<style>#timer [data-end]{pointer-events:auto;cursor:pointer}</style>');
 function trafLabels() {
   if (AI_WK) return;
   const on = END.on && !rp.on && !ed.on && (TRAF.show.speed || TRAF.show.inputs);

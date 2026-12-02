@@ -152,6 +152,10 @@ rep("""  TRACK.pts.forEach((p, i) => { const [x, y] = mapXY(p.x, p.z); i ? c.lin
   trafMap(c);
   c.save(); c.translate(cx, cy); c.rotate(-h); c.fillStyle = '#ff3b30'; c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.fill(); c.restore();
 }""")
+rep("""if (!AI_WK) timerEl.addEventListener('click', e => {
+  const b = e.target.closest('[data-end]'); if (!b || !END.on) return;""", """if (!AI_WK) timerEl.addEventListener('pointerdown', e => {           // (#385: on the press: the card is drawn afresh every frame, so a click's
+  const b = e.target.closest('[data-end]'); if (!b || !END.on || e.button) return;   // press and release met two different buttons, and none clicked)
+  e.preventDefault(); e.stopPropagation();""")
 rep("""b.blur(); if (b.dataset.end === 'new') endStart(endNewSeed()); else restartRun();""",
     """b.blur(); if (b.dataset.end === 'new') endStart(endNewSeed()); else if (/^(?:[to][+-]|s[si])$/.test(b.dataset.end)) trafSet(b.dataset.end); else restartRun();""")
 rep("""speeding: Math.round((R?.fast || 0) * 100) / 100,""", """speeding: Math.round((R?.fast || 0) * 100) / 100, contacts: R?.hits || 0, traffic: trafState(),""")

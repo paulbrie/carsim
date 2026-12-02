@@ -146,10 +146,13 @@
   <div class="tools"><button data-tool="raise">Raise</button><button data-tool="lower">Lower</button><button data-tool="flatten">Flatten</button><button data-tool="smooth">Smooth</button></div>
   <div class="sec">GROUND</div>
   <div class="tools"><!-- <button data-tool="sand">Paint sand</button> (#375: no sand for now) --><button data-tool="earth">Paint earth</button><button data-tool="road">Paint asphalt</button><button data-tool="erase">Erase paint</button></div>
+  <div class="sec">SCENERY</div>
+  <label title="The trees, bushes and rocks that grow by themselves over the countryside, away from the course">Wild growth <select id="eWild"><option value="0">none</option><option value="1">sparse</option><option value="2">normal</option><option value="3">dense</option></select></label>
+  <div class="tools"><button data-tool="tree">Trees</button><button data-tool="pine">Pines</button><button data-tool="bush">Bushes</button><button data-tool="rock">Rocks</button><button data-tool="clear" title="Take away the trees, bushes and rocks under the brush">Clear</button></div>
   <label>Brush size <input id="bsize" type="range" min="2" max="30" value="8"></label>
   <label>Strength <input id="bstr" type="range" min="1" max="10" value="4"></label>
   <div class="hint" id="eHint"></div>
-  <div class="tools"><button id="eDone" class="go">Done, drive (E)</button><button id="eReset">Reset to figure-8</button><button id="eClear">Clear terrain edits</button></div>
+  <div class="tools"><button id="eDone" class="go">Done, drive (E)</button><button id="eReset">Reset to figure-8</button><button id="eClear" title="Take away every terrain stroke, the paint and the scenery planted or cleared by hand (the wild growth back to normal)">Clear terrain edits</button></div>
   <div class="tools"><button id="eExport">Export course</button><button id="eImport">Import course</button><input id="eFile" type="file" accept=".json,application/json" hidden></div>
 </div>
 <div id="menu"><div class="card"><h2>Choose your vehicle</h2><p>Press V any time to switch.</p><div id="vehBtns"></div><h2 style="margin-top:14px">Choose the ground</h2><p>Figure-8 course with a bridge. Press G any time to switch.</p>

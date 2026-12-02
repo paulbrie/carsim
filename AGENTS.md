@@ -29,10 +29,10 @@ See README.md for the layout. Notes:
   or a direction in the world gets its mark there, `AI.look`, `AI.rayEnds`, `aiLine`, `aiPace`) `sees.py`,
   tire smoke, dust and the ground the wheels throw (#367: every car's, `wheelFx`; the code itself is `smoke-block.js`) `smoke.py`,
   the cards over the drive, small (#369: the timer's three times, the dial and the minimap at half their size) `cards.py`,
-  no sand ground (#373: Earth and Road alone; a course or room that says sand is on earth) `nosand.py`,
+  no sand ground (#373: Earth and Road alone; a course or room that says sand is on earth) `nosand.py`, the scenery (trees, pines, bushes, rocks; the course editor's SCENERY, #376) `scenery.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, scenery, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes
@@ -61,6 +61,12 @@ See README.md for the layout. Notes:
   (a saved network's owner from `nets.info`'s `owner`): it is for signed-in pages only, the public ones show no pictures.
 - Bridges' earthworks (`scripts/patches/bridges.py`, after even.py): a bridged crossing keeps its two branches'
   heights apart (`bridgedCrossing`): any profile code that brings crossing branches to one height must skip it.
+- The scenery (#376, `scenery.py`): trees, pines, bushes and rocks are built with the circuit (`buildScenery` from
+  `buildCircuit`) from the world's noise and the course's scenery strokes (ops tree, pine, bush, rock, clear, wild: no terrain,
+  `applyOp` skips them); the solid ones are met in `collideGates` (`scnCollide`), so every place that steps the car (the
+  autopilot's tries, its rival) meets them too; the workers build them without meshes. They keep clear of the course by
+  `SCN.D` (the distance to it, from `groomTrack`): whatever else must stay clear of them is `scnRoom`'s to say. The grass
+  (`GRASS`) is taken off the course there too: its colour no longer depends on how packed the ground is.
 - Grounds (#308, `grounds.py`): the world's hills come from the ground: `COUNTRY` (earth or road) builds them with
   `countryHeight` (sand built dunes with `duneHeight`: since #373 there is no sand ground, `nosand.py`, and `COUNTRY` is
   always true; sand is only a surface, `M` = 1, in patches painted before #375, whose Paint sand brush is commented out

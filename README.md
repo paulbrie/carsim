@@ -361,11 +361,23 @@ There are two grounds, Earth and Road (#373 took Sand away: a course, room, link
 is on earth, `scripts/patches/nosand.py`, and the dunes' landscape is no longer built; since #375 the course editor's
 Paint sand brush is commented out too, for now, by the same patch: sand is left in the patches courses had painted
 before). Each has its landscape (`scripts/patches/grounds.py`). **Earth**: a firm-earth countryside: broad rolling hills (about 15% at the steepest, no slip
-faces), patched with dry grass that stops at the course's verges and wears off where wheels pack the
-ground; a cooler haze than the desert's dust. **Road**: tarmac through the same countryside, with earth
+faces), patched with dry grass that stops at the course's verges (the course itself is bare earth, however it is driven:
+#376); a cooler haze than the desert's dust. **Road**: tarmac through the same countryside, with earth
 verges. The tarmac is 12 m wide: two 4.5 m lanes between
 the edge lines and 1.5 m shoulders; on the road the bridges' decks, ramps and cuttings are as wide.
 Switching the road on or off rebuilds the world.
+
+**The scenery** (#376, `scripts/patches/scenery.py`): trees, pines, bushes and rocks over the countryside, low-poly and
+drawn as a handful of instanced meshes. They grow by themselves from the world's noise (woods, some of pines; scrub
+around them; a rock or a lone tree in the open), trees and rocks 13 m from the course's middle and bushes 9 m. Trees, pines and
+rocks are solid: a hit dents and damages the car as a gate post's does; bushes are driven through. The course editor's
+**SCENERY** manages them: **Wild growth** (none, sparse, normal, dense) says how much grows by itself; the brushes
+**Trees**, **Pines**, **Bushes** and **Rocks** plant more (a click with the smallest brush plants one; a bigger brush and
+more strength a copse, up to 40 at a time; hold and drag to plant along), and **Clear** takes away whatever is under the
+brush, what grew by itself too. Nothing is planted on the course (6 m from its middle and a metre and a half more). They are kept as
+the course's terrain strokes (`ops` of `t` tree, pine, bush, rock, clear, and wild `{ s: 0-3 }`, the last counting), so a
+saved, exported or room course keeps them, the server keeps them (`lib/maps/store.mjs` `OP_TYPES`), and they are not in
+`courseKey`: best laps and trainings stay the course's. Clear terrain edits takes them away with the rest.
 
 ## The TNN lab (the autopilot): a tiny network that learns to drive (I)
 

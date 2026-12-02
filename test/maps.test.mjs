@@ -66,6 +66,9 @@ test('a course is checked and trimmed like the sim reads it', () => {
   // max. grade: 0 (none) or 3-15 %
   assert.deepEqual([undefined, 0, -4, 'x', 1, 6, 6.4, 40].map(grade => cleanCourse({ ...course(), grade }).grade), [0, 0, 0, 0, 3, 6, 6, 15]);
   assert.deepEqual(c.ops, [{ t: 'smooth', x: 1, z: 1, r: 6, s: 0.1, v: 2 }]);
+  // the scenery's strokes (#376): planted, cleared, the wild growth
+  const scn = [{ t: 'tree', x: 20, z: 30, r: 2, s: 4 }, { t: 'pine', x: 21, z: 30, r: 8, s: 6 }, { t: 'bush', x: 1, z: 1, r: 4, s: 1 }, { t: 'rock', x: 5, z: 5, r: 2, s: 4 }, { t: 'clear', x: 0, z: 0, r: 10 }, { t: 'wild', x: 0, z: 0, r: 1, s: 3 }];
+  assert.deepEqual(cleanCourse({ ...course(), ops: scn }).ops, scn);
   assert.deepEqual(c.bridges, [{ x: 1, z: 2 }]);
   assert.throws(() => cleanCourse({ wp: [[0, 0], [1, 1]] }), e => e.status === 400);
   assert.throws(() => cleanCourse({ wp: [[0, 0], [1, 1], ['a', 1]] }), e => e.status === 400);

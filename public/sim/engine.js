@@ -8442,6 +8442,25 @@ const aiRoadBars = new THREE.LineSegments(new THREE.BufferGeometry().setAttribut
 aiRoadBars.renderOrder = 20; aiRoadBars.visible = false; aiRoadBars.frustumCulled = false; scene.add(aiRoadBars);
 const aiLooksAtRoad = k => AI_ROAD.some(r => AI.inputs.includes(r + AI_LOOK[k]));
 let aiVizT = 0;
+// (#382) where look point k is drawn: as far ahead of the car as it looks (aiLd), between the two course points there, from
+// where the car is past the one it was nearest (what the network reads is that course point: AI.look, aiLk). line: on the
+// line it follows (the marks), else on the course's centre (the road's bars). With the direction of the course there
+function aiLookPt(k, line = true) {
+  const Pt = botPath(), P = Pt.P, n = Pt.n, ds = Pt.ds, RL = line ? aiLine() : null, s = Math.round(aiLd[k] / ds), i = ((aiLk[k] - s) % n + n) % n;
+  // how far past its nearest point the car is, in points: t along a → b where the car is square to the course, its direction
+  // taken between theirs (the same at a point from either side: nothing jumps there; along one tangent or one chord, off the
+  // centre of a bend, it did at every point): (car − a − t·d) · (ta + t·(tb − ta)) = 0, the root near 0
+  const along = (a, b) => {
+    const dx = b.x - a.x, dz = b.z - a.z, ex = b.tx - a.tx, ez = b.tz - a.tz, rx = car.pos.x - a.x, rz = car.pos.z - a.z;
+    const A = -(dx * ex + dz * ez), Bq = rx * ex + rz * ez - (dx * a.tx + dz * a.tz), C = rx * a.tx + rz * a.tz;
+    const h = -0.5 * (Bq + Math.sign(Bq) * Math.sqrt(Math.max(0, Bq * Bq - 4 * A * C))); return h ? C / h : 0;
+  };
+  let f = along(P[i], P[(i + 1) % n]); if (f < 0) f = along(P[(i - 1 + n) % n], P[i]) - 1;
+  const e = f + aiLd[k] / ds - s, j = Math.floor(e), t = e - j;
+  const a = ((aiLk[k] + j) % n + n) % n, b = (a + 1) % n, tx = lerp(P[a].tx, P[b].tx, t), tz = lerp(P[a].tz, P[b].tz, t), tl = Math.hypot(tx, tz) || 1;
+  return RL ? { x: lerp(RL.x[a], RL.x[b], t), z: lerp(RL.z[a], RL.z[b], t), tx: tx / tl, tz: tz / tl }
+    : { x: lerp(P[a].x, P[b].x, t), z: lerp(P[a].z, P[b].z, t), tx: tx / tl, tz: tz / tl };
+}
 // ---------- what it sees, on the track (#360): watching a duel, each input drawn where it is, with its value ----------
 const SEE = { on: true, el: null, labs: new Map(), boxes: [], wd: [], wn: [], names: null, card: null, t: 0, k: 1 }, SEE_RIB = 160, SEE_SEG = 160;
 const SEE_POS = 0xff8a3d, SEE_NEG = 0x4aa8ff, SEE_LINE = 0x5fe0ff, SEE_INK = 0xe8eef2;
@@ -8586,7 +8605,7 @@ function seeFrame() {
     a.needsUpdate = true; seeRib.visible = true; }
   // the points it looks at: a line from the car to each, its bearing
   for (let k = 0; k < AI_LOOK.length; k++) {
-    const m = aiMarks[k], p = AI.look[k], use = has(AI_LOOK_IDS[k]) && !!p; m.visible = use; if (!use) continue;
+    const m = aiMarks[k], use = has(AI_LOOK_IDS[k]) && !!AI.look[k], p = use && aiLookPt(k); m.visible = use; if (!use) continue;
     const py = gy(p.x, p.z) + 0.6; m.position.set(p.x, py, p.z);
     seg(X, cy, Z, p.x, py, p.z, sgn(val(AI_LOOK_IDS[k])));
     seeLab(AI_LOOK_IDS[k], p.x, py + 0.5, p.z, txt(AI_LOOK_IDS[k]), sgn(val(AI_LOOK_IDS[k])));
@@ -8594,7 +8613,7 @@ function seeFrame() {
   // (#379) the road ahead: a line to each of its sides, a bar across it (as it leans), its tilt and the climb to it over its middle
   for (let k = 0; k < AI_LOOK.length; k++) {
     if (!aiLooksAtRoad(k)) continue;
-    const m = AI_LOOK[k], pm = P[aiLk[k]], W = aiHalfW(), ids = AI_ROAD.map(r => r + m);
+    const m = AI_LOOK[k], pm = aiLookPt(k, false), W = aiHalfW(), ids = AI_ROAD.map(r => r + m);
     const xl = pm.x + pm.tz * W, zl = pm.z - pm.tx * W, xr = pm.x - pm.tz * W, zr = pm.z + pm.tx * W, yl = gy(xl, zl) + 0.3, yr = gy(xr, zr) + 0.3;
     if (has(ids[0])) {
       const cl = sgn(val(ids[0], 0)), cr = sgn(val(ids[0], 1));
@@ -8807,7 +8826,7 @@ function aiViz(dt) {
   for (let k = 0; k < aiMarks.length; k++) {
     const m = aiMarks[k], q = AI.look[k];
     m.visible = live && AI.open && !!q && !rp.on && (k < 3 || AI.inputs.includes(AI_LOOK_IDS[k]));   // (the far ones, #342: when it looks there)
-    if (m.visible) m.position.set(q.x, surfaceAt(q.x, q.z, car.pos.y + 5) + 0.6, q.z);
+    if (m.visible) { const L = aiLookPt(k); m.position.set(L.x, surfaceAt(L.x, L.z, car.pos.y + 5) + 0.6, L.z); }
   }
   aiRayLines.visible = live && AI.open && !rp.on && AI.rayEnds.length > 0;
   if (aiRayLines.visible) {
@@ -8817,7 +8836,7 @@ function aiViz(dt) {
   }
   { const a = aiRoadBars.geometry.attributes.position; let nb = 0;
     if (live && AI.open && !rp.on && AI.look[0]) for (let k = 0; k < AI_LOOK.length; k++) {
-      const pm = aiLooksAtRoad(k) ? botPath().P[aiLk[k]] : null; if (!pm) continue;
+      const pm = aiLooksAtRoad(k) ? aiLookPt(k, false) : null; if (!pm) continue;
       const W = aiHalfW(), xl = pm.x + pm.tz * W, zl = pm.z - pm.tx * W, xr = pm.x - pm.tz * W, zr = pm.z + pm.tx * W;
       const yl = surfaceAt(xl, zl, car.pos.y + 5) + 0.4, yr = surfaceAt(xr, zr, car.pos.y + 5) + 0.4;
       a.setXYZ(nb++, xl, yl, zl); a.setXYZ(nb++, xr, yr, zr);          // across the road, as it leans; a post at each side
@@ -9102,11 +9121,11 @@ function aiRvReady(R) {
 }
 // the rival's decision, with it in `car` (and the network view left as ours had it)
 function aiRvAct(R, st) {
-  const kx = aiX.slice(), ky = aiY.slice(), kh = aiHid.slice(), ka = AI.applied.slice(), kl = AI.lastCtl, kw = AI.viewW, kn = AI.nAct, kk = AI.look.slice(), kr = AI.rayEnds.slice();
+  const kx = aiX.slice(), ky = aiY.slice(), kh = aiHid.slice(), ka = AI.applied.slice(), kl = AI.lastCtl, kw = AI.viewW, kn = AI.nAct, kk = AI.look.slice(), kr = AI.rayEnds.slice(), kL = aiLk.slice(), kD = aiLd.slice();
   if (R.brain) aiBrainSwap(R.brain);
   const c = aiAct(R.w, st, AI_DT, false);
   if (R.brain) aiBrainSwap(R.brain);
-  aiX.set(kx); aiY.set(ky); aiHid.set(kh); AI.applied[0] = ka[0]; AI.applied[1] = ka[1]; AI.lastCtl = kl; AI.viewW = kw; AI.nAct = kn; AI.look = kk; AI.rayEnds = kr;
+  aiX.set(kx); aiY.set(ky); aiHid.set(kh); AI.applied[0] = ka[0]; AI.applied[1] = ka[1]; AI.lastCtl = kl; AI.viewW = kw; AI.nAct = kn; AI.look = kk; AI.rayEnds = kr; aiLk.set(kL); aiLd.set(kD);
   return { throttle: c.throttle * R.skill, brake: c.brake, steer: c.steer, handbrake: c.handbrake };   // (skill < 1: a slower one)
 }
 // its decision in a drive with ours (mySt: ours), seeing ours as ours sees it

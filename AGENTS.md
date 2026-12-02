@@ -35,9 +35,10 @@ See README.md for the layout. Notes:
   the road ahead as network inputs (#379: its sides, its tilt, the climb to it, at the line's five distances) `road-ahead.py`,
   the endless road (#380: one road from a seed, the world moving with the car; the code is `endless-block.js`) `endless.py`,
   the look-ahead marks drawn smoothly (#382: `aiLookPt`; what the network reads is unchanged) `look-marks.py`,
+  normal driving and the endless road's traffic (#383: the lab's driving: normal, `aiLane`, `aiLimits`, the input `lead`; the cars, `TRAF`; the code is `traffic-block.js`) `traffic.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes
@@ -64,6 +65,16 @@ See README.md for the layout. Notes:
   (humans' have none). The sim sends them with `net` (`aiNetMark`: `AI.ident` while the driving weights are the saved ones).
   `net.image` is the maker's picture (#354, http(s) only: `cleanNet`); a record without one gets it in the hub's `#netPicture`
   (a saved network's owner from `nets.info`'s `owner`): it is for signed-in pages only, the public ones show no pictures.
+- Normal driving and traffic (#383, `traffic.py` + `traffic-block.js`): a normal-driving network (`AI_CFG.style`) follows
+  `aiLane` and the limits (`aiLimits`) where a racing one follows `aiLine` and `aiPace` (both give way to them while
+  `aiNormal()`): **anything new that reads the line or the pace notes goes through `aiLine()` / `aiPace()`**, not the racing
+  line's own fields. Its exams' kind has the normal penalties (`AI_PEN_N`) only in normal mode (`aiPenKey`: a racing training's
+  kind is as before). The other cars a deciding car sees are `aiOthers()` (a try's car ahead, a traffic car's view, or the
+  traffic for ours): a new kind of car that a network should brake for goes there. A traffic car is the rival's shape
+  (`aiCarState`, swapped in by `aiRvSwap`) on a way of its own (`AI_PATH`, which `botPath` returns while it decides, with
+  its caches, `TRAF_CACHE`, and its network's shape and settings, `TRAF_AI` / `TRAF_CFG`, swapped in): per-decision state
+  kept in `AI` must be put back in `trafDecide` as `aiRvAct` does, and a new cache keyed by `botPath()` must be in
+  `TRAF_CACHE`. Traffic is placed from the road's seed (`TRAF.rnd`): keep `Math.random` out of it (the module's runs compare).
 - The look-ahead marks (#382, `look-marks.py`): what a network reads at a distance is a course point (`AI.look`, `aiLk`: 1 m
   apart), but anything drawn there goes through `aiLookPt(k, line)`, exactly that far ahead of the car between two points (drawn
   at the points, the marks hopped a metre every few frames and flickered). A decision made for another car (the rival's,
@@ -163,7 +174,7 @@ See README.md for the layout. Notes:
   than the sim needs (no `updatedBy`).
 - The network's inputs (`AI_INPUTS`): a saved network's weights are in the order of its inputs there, so **a new input goes
   in without changing the order of those before it** (#379 put the road's `sides<d>`, `bank<d>` and `climb<d>` after the
-  line's), and `aiX` must hold them all at once (64; 49 now). A new input also goes in `INPUT_NAMES` / `INPUT_HINTS`
+  line's), and `aiX` must hold them all at once (64; 53 now). A new input also goes in `INPUT_NAMES` / `INPUT_HINTS`
   (`lib/tnn.ts`, the pages' drawings: a test compares the ids and counts), in the table of `docs/simulator.md`, in `AI_ABOUT`
   (or `AI_ROW` for a row of several distances), and, if it is a place or a direction, in `seeFrame`. The server's limits
   (`AUTOPILOT_LIMITS`: 40 ids, 4,000 weights) must fit every input into the biggest hidden layer. The road's heights for

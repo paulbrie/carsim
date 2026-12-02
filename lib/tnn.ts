@@ -7,6 +7,8 @@ export const INPUT_NAMES: Record<string, string[]> = {
   pace: ['pace note'], ahead: ['pace ahead'], edges: ['left edge', 'right edge'],
   rays: ['ray 60° L', 'ray 30° L', 'ray ahead', 'ray 30° R', 'ray 60° R'], slide: ['sideways'], wslip: ['front slip', 'rear slip'],
   sink: ['sinkage'], g: ['g forward', 'g sideways'], rival: ['rival ahead', 'rival behind', 'rival side', 'rival closing'], tilt: ['roll', 'pitch'],
+  // the car ahead in its lane, for normal driving (#383)
+  lead: ['car ahead', 'closing on it', 'headway', 'time to hit'],
 };
 /** What each input tells the network, in a few words. */
 export const INPUT_HINTS: Record<string, string> = {
@@ -14,6 +16,7 @@ export const INPUT_HINTS: Record<string, string> = {
   offset: 'how far it is off the line', 'yaw rate': 'how fast it is turning', 'pace note': 'the speed this bit can take, less its own', 'pace ahead': 'the same, a moment ahead: time to brake',
   'left edge': 'room to the left', 'right edge': 'room to the right', sideways: 'how fast it slides sideways', 'front slip': 'front wheels spinning or locking', 'rear slip': 'rear wheels spinning or locking',
   sinkage: 'how deep the wheels sink', 'g forward': 'accelerating or braking, in g', 'g sideways': 'cornering, in g', roll: 'leaning to the side', pitch: 'nose up or down',
+  'car ahead': 'how near the car ahead in its lane is', 'closing on it': 'how much faster it goes than the car ahead', headway: 'how many seconds behind the car ahead', 'time to hit': 'how soon it reaches the car ahead at this speed',
   ...Object.fromEntries([6, 15, 30, 50, 100].flatMap(m => [[`side ${m} m L`, `where the road's left side is ${m} m ahead`], [`side ${m} m R`, `where the road's right side is ${m} m ahead`],
     [`tilt ${m} m`, `how much the road leans to the side ${m} m ahead`], [`climb ${m} m`, `the slope up or down to the road ${m} m ahead`]])),
 };

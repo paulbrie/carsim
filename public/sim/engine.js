@@ -1682,6 +1682,7 @@ function emitFromWheels(dt, c = car) {
 // the cars the physics doesn't drive wheel by wheel: the bots, from their speed along their line and their slide when
 // knocked (their wheels roll); and the rival
 function emitOthers(dt) {
+  trafFx(dt);
   const R = AI.rv; if (AI.race && R && R.on && !R.in && R.mode === 'car') emitFromWheels(dt, R.c);
   const F = FX;
   for (const b of BOTS.list) {
@@ -5503,7 +5504,9 @@ const BOT_CARS = ['rs6', 'quattroporte', 'x7', 'navigator', 'p911', 'sl63', 'xjr
 const BOT_SKILL = [0.93, 0.97, 0.9, 1.0], BOT_LW = 2.5;
 const BOTS = { n: 0, list: [], hold: 0, path: null, pIdx: 0, order: [], el: null, T: 0 };
 if (!MP.on) try { BOTS.n = clamp(+(localStorage.getItem('sandbuggy.bots') || 0) | 0, 0, 4); } catch (e) { }
+var AI_PATH = null;                                                    // (#383: a traffic car's way along the road, while it decides)
 function botPath() {
+  if (AI_PATH) return AI_PATH;
   const key = TRACK; if (BOTS.path && BOTS.path.key === key && BOTS.path.road === ROAD && BOTS.path.base === COURSE.base && BOTS.path.bank === TRACK.bank) return BOTS.path;
   const len = TRACK.len, n = Math.max(8, Math.round(len)), ds = len / n, P = [];
   for (let i = 0; i < n; i++) { const u = i / n, p = TRACK.curve.getPointAt(u), t = TRACK.curve.getTangentAt(u).setY(0).normalize(); P.push({ x: p.x, z: p.z, tx: t.x, tz: t.z, k: 0, v: 0, acc: 3, brk: 5 }); }
@@ -6158,7 +6161,7 @@ function endSlice() {
   E.sl = { s0, s1, ref: E.sCar };
   if (AI.dst) AI.dst.i = -1;                                          // (the network's place on it found afresh)
   AI.demoCk = null;
-  endLines();
+  endLines(); trafPaths();
 }
 // the road's lines (as paintCourse paints them on a course: its edges, its dashed middle; the start line): strips just
 // over the road, built with the stretch (a 4096 px paint layer sent again at every move of the world took too long)
@@ -6303,7 +6306,7 @@ function endShift(dI, dJ) {
   farMesh.position.x -= dx; farMesh.position.z -= dz;                  // (the far ground as it was drawn, where it is now: drawn afresh once the strips are built)
   if (SCN.group) { SCN.group.position.x -= dx; SCN.group.position.z -= dz; }   // (the same, the trees)
   // everything in the world with it
-  car.pos.x -= dx; car.pos.z -= dz; lap.prev.x -= dx; lap.prev.z -= dz;
+  car.pos.x -= dx; car.pos.z -= dz; lap.prev.x -= dx; lap.prev.z -= dz; trafShift(dx, dz);
   for (const v of [camPos, camLook, camera.position, orbit.target, tv.p, tv.look]) { v.x -= dx; v.z -= dz; }
   tv.u = -1;
   for (let i = 0; i < MAXP; i++) { pPos[i * 3] -= dx; pPos[i * 3 + 2] -= dz; }
@@ -6356,7 +6359,7 @@ const endTime = () => END.run ? (END.run.over ? END.run.end : simTime) - END.run
 // what the simulator module's state() says of it
 function endState() {
   const R = END.run, bd = endBendAhead(END.sCar, 300);
-  return { road: END.seed, distance: endDist(), over: R?.over || null, origin: [END.ox, END.oz], limit: endLim(END.sCar), speeding: Math.round((R?.fast || 0) * 100) / 100,
+  return { road: END.seed, distance: endDist(), over: R?.over || null, origin: [END.ox, END.oz], limit: endLim(END.sCar), speeding: Math.round((R?.fast || 0) * 100) / 100, contacts: R?.hits || 0, traffic: trafState(),
     bend: bd ? { in: bd.in, dir: bd.b.dir > 0 ? 'left' : 'right', radius: Math.round(bd.b.R) } : null };
 }
 const endBestKey = () => `${END.seed}|${VEH.key}`;
@@ -6391,8 +6394,8 @@ function endLap(dt) {
 }
 // on the road at its point s, heading along it
 function endPlace(s) {
-  const E = END, x = E.X[s] - E.ox, z = E.Z[s] - E.oz, t = Math.atan2(E.X[s + 1] - E.X[s], E.Z[s + 1] - E.Z[s]);
-  resetCar(x, z, t); lap.prev.copy(car.pos);
+  const E = END, x = E.X[s] - E.ox, z = E.Z[s] - E.oz, t = Math.atan2(E.X[s + 1] - E.X[s], E.Z[s + 1] - E.Z[s]), o = TRAF.same + TRAF.onc ? AI_LANE : 0;
+  resetCar(x - Math.cos(t) * o, z + Math.sin(t) * o, t); lap.prev.copy(car.pos);                 // (#383: with traffic, in the right lane)
   camFwd.set(Math.sin(t), 0, Math.cos(t)); camPos.copy(car.pos).addScaledVector(camFwd, -8).add(v1.set(0, 3, 0)); camLook.copy(car.pos);
 }
 // from the start of the road (T, Drive it, a new road)
@@ -6404,13 +6407,13 @@ function endRestart() {
   refreshChunks(car.pos.x, car.pos.z); updateFar();
   lap.started = false; lap.time = 0; lap.next = 0; lap.lastGate = -1; lap.splits = []; lap.invalid = false; lap.missed = [];
   if (AI.dst) AI.dst = { i: -1, dist: 0, lat: 0 };
-  endRunStart(END_START);
+  endRunStart(END_START); trafReset();
 }
 // back on the road where the car is (R, Enter after a wreck): a new run from there
 function endRespawn() {
   const E = END; endFollow();
   if (E.run && !E.run.over && endDist() > 20) endOver('reset');
-  endPlace(Math.max(2, E.sCar)); endFollow(); endRunStart(E.sCar);
+  endPlace(Math.max(2, E.sCar)); endFollow(); endRunStart(E.sCar); trafClearNear();
 }
 // the endless road, from the menu (seed: the road; a new one if none)
 function endStart(seed) {
@@ -6436,7 +6439,7 @@ function endStart(seed) {
 // off the road, as the world is rebuilt for a course (regenerateWorld)
 function endOff() {
   if (!END.on) return;
-  END.on = false; END.ox = END.oz = 0; endTex(); END.run = null;
+  END.on = false; END.ox = END.oz = 0; endTex(); END.run = null; trafClear();
   if (END_LINE.mesh) END_LINE.mesh.visible = false;
   if (END_SIGN.group) { scene.remove(END_SIGN.group); for (const m of END_SIGN.group.children) m.dispose(); END_SIGN.group = null; }
   if (COURSE.endless) COURSE = END.prev.course;
@@ -6461,7 +6464,7 @@ function endHud() {
     <div class="row"><span>TIME ${fmt(t)}</span><span${b?.net ? ` style="color:#58d6e6" title="By the network ${mpEsc(b.net.name)} (${mpEsc(b.net.creator)})"` : ''}>BEST ${b ? endKm(b.m) : '–'}</span></div>${who}${!more ? '' : `
     <div class="row" style="font-size:12px;margin-top:4px"><span>${t > 1 ? Math.round(m / t * 3.6) : 0} km/h average</span><span>${Math.round(Math.abs(car.vel.dot(fwd)) * 3.6)} km/h now</span></div>
     <div class="row" style="font-size:12px${R?.fast > 0.5 ? ';color:#ffb27a' : ''}"><span>over the limit ${R ? R.fast.toFixed(1) : '0.0'} s${t > 1 && R ? ` (${Math.round(R.fast / t * 100)} %)` : ''}</span></div>
-    <div class="row" style="margin-top:6px"><button type="button" data-end="new" title="Another road">New road</button><button type="button" data-end="restart" title="From the start of this road (T)">Restart</button></div>`}`;
+    ${trafRow()}<div class="row" style="margin-top:6px"><button type="button" data-end="new" title="Another road">New road</button><button type="button" data-end="restart" title="From the start of this road (T)">Restart</button></div>`}`;
   document.getElementById('nav').style.top = (timerEl.offsetHeight + 24) + 'px';
   drawDamage();
   toastEl.textContent = lap.msgT > 0 ? lap.msg : ''; toastEl.style.color = lap.msgCol; toastEl.style.opacity = lap.msgT > 0 ? Math.min(1, lap.msgT * 2) : 0;
@@ -6478,11 +6481,12 @@ function endHud() {
   c.lineWidth = 8; c.strokeStyle = 'rgba(255,230,190,.55)'; c.lineJoin = 'round'; c.beginPath();
   TRACK.pts.forEach((p, i) => { const [x, y] = mapXY(p.x, p.z); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
   const [cx, cy] = mapXY(car.pos.x, car.pos.z), h = Math.atan2(fwd.x, fwd.z);
+  trafMap(c);
   c.save(); c.translate(cx, cy); c.rotate(-h); c.fillStyle = '#ff3b30'; c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 9); c.lineTo(-9, 9); c.closePath(); c.fill(); c.restore();
 }
 if (!AI_WK) timerEl.addEventListener('click', e => {
   const b = e.target.closest('[data-end]'); if (!b || !END.on) return;
-  b.blur(); if (b.dataset.end === 'new') endStart(endNewSeed()); else restartRun();
+  b.blur(); if (b.dataset.end === 'new') endStart(endNewSeed()); else if (/^[to][+-]$/.test(b.dataset.end)) trafSet(b.dataset.end); else restartRun();
 });
 // the menu's card for it, after the tracks
 function endCard(grid) {
@@ -6590,11 +6594,11 @@ rp.el = document.createElement('div'); rp.el.id = 'replay'; rp.el.className = 'p
 let acc = 0, last = performance.now(), chunkTimer = 0, simTime = 0;
 function simulate(dt) {
   readInput(dt);
-  aiRvFrame(dt);
+  aiRvFrame(dt); trafFrame(dt);
   acc += dt;
   let n = 0;
-  while (acc >= DT && n < 10) { stepCar(DT); collideGates(DT); if (AI.race) aiRvSub(AI.rv, AI.race, AI.dst, DT); acc -= DT; n++; }
-  aiRvFrameLate(dt);
+  while (acc >= DT && n < 10) { stepCar(DT); collideGates(DT); if (AI.race) aiRvSub(AI.rv, AI.race, AI.dst, DT); if (TRAF.act.length) trafSub(DT); acc -= DT; n++; }
+  aiRvFrameLate(dt); trafLate(dt);
   updateBots(dt);
   mpContacts(dt);
   if (n >= 10) acc = 0;
@@ -6755,7 +6759,7 @@ function frame(now) {
   else if (!window.__sim.paused) { simulate(dt); if (AI.drive) for (let k = 1; k < AI_CFG.speed; k++) simulate(dt); }   // (Drive it at 2x, 4x: more steps a frame)
   for (const id of dirty) { const ch = chunks.get(id); if (ch) ch.update(); }
   dirty.clear();
-  aiRvSync(); syncVisual(); syncBots(); mpFrame(dt);
+  aiRvSync(); trafSync(); syncVisual(); syncBots(); mpFrame(dt);
   updateRig(dt);
   updatePops(dt);
   updateCamera(dt);
@@ -7483,7 +7487,7 @@ const AI_T = 150, AI_DT = 1 / 60, AI_BUDGET = 12, AI_BUDGET_BLIND = 15, AI_LAP_B
 // a flying exam on a 2.1 km course, two laps in 150 s, ran out of time before its timed lap, however fast)
 const aiLapT = () => Math.max(AI_T, botPath().len / 10);
 // the training's settings (aiTrainSync may try others): tries a generation, noise, step size, the bearings' scale
-const AI_CFG = { pop: 16, sigma: 0.3, lr: 0.2, bearing: 2, off: 8, window: 15, crash: 100, crashKmh: 0, lostAfter: 20, pace: 1, gCorner: 0.84, gBrake: 0.76, gAccel: 0, racingLine: false, lineW: 0, lookTime: false, rolling: false, flying: false, examLaps: 1, rival: 'off', rivalShare: 0.5, rivalEvery: 10, rivalCar: '', cores: 1, draw: true, ped3d: true, speed: 1, onRoad: false, hbTurn: false, hbNoBrake: false, hbLock: 0.3 };
+const AI_CFG = { pop: 16, sigma: 0.3, lr: 0.2, bearing: 2, off: 8, window: 15, crash: 100, crashKmh: 0, lostAfter: 20, pace: 1, gCorner: 0.84, gBrake: 0.76, gAccel: 0, racingLine: false, lineW: 0, lookTime: false, rolling: false, flying: false, examLaps: 1, rival: 'off', rivalShare: 0.5, rivalEvery: 10, rivalCar: '', cores: 1, draw: true, ped3d: true, speed: 1, onRoad: false, hbTurn: false, hbNoBrake: false, hbLock: 0.3, style: 'race', leadShare: 0.6 };
 // the rival (#311): another of this car on the course, near enough to matter within AI_RV_NEAR m along the line
 const AI_RV_NEAR = 30, AI_RV_MODES = ['off', 'replay', 'car'];
 const AI_LOOK_T = [0.3, 0.7, 1.4, 2.4, 4.8];                           // the look-ahead in seconds, if by time (at least AI_LOOK_MIN m)
@@ -7521,6 +7525,8 @@ const AI_INPUTS = [
   { id: 'rival', names: ['rival ahead', 'rival behind', 'rival side', 'rival closing'], tip: `the rival car, when within ${AI_RV_NEAR} m along the line: how near it is ahead and behind (1: touching; alongside, half each), how far to the left (+) or right of us, and how much faster we go than it (all 0 when it is further, or there is none). Train with a rival (below) for it to learn what to do with them`,
     show: [v => v > 0 ? Math.round(v * 100) + ' %' : '—', v => v > 0 ? Math.round(v * 100) + ' %' : '—', v => (v * 5).toFixed(1) + ' m', v => (v > 0 ? '+' : '') + Math.round(v * 36) + ' km/h'] },
   { id: 'tilt', names: ['roll', 'pitch'], tip: 'how far it leans to the side (+ left side up) and noses up or down (+ up): about to roll over?', show: v => Math.round(v * 30) + '°' },
+  { id: 'lead', names: ['car ahead', 'closing on it', 'headway', 'time to hit'], tip: 'the nearest car ahead in its lane, within 100 m along the road (#383): how near it is (bumper to bumper), how much faster we go than it, the headway (seconds behind it at our speed) and the time to reach it at that closing speed (all 0 when there is none). For normal driving: braking for the car ahead',
+    show: [v => v > 0 ? Math.round((1 - v) * 100) + ' m' : '—', v => (v > 0 ? '+' : '') + Math.round(v * 36) + ' km/h', v => v > 0 ? ((1 - v) * 3).toFixed(1) + ' s' : '—', v => v > 0 ? ((1 - v) * 5).toFixed(1) + ' s' : '—'] },
 ];
 const AI_DEFAULT_INPUTS = ['speed', 'line6', 'line15', 'line30', 'offset', 'yaw', 'pace'];
 // rewards and penalties, in metres on or off a drive's score: per metre driven off the road (the course: the tarmac on road,
@@ -7528,7 +7534,7 @@ const AI_DEFAULT_INPUTS = ['speed', 'line6', 'line15', 'line30', 'offset', 'yaw'
 // full swing of the steering or pedal output (jerky driving: their changes, added up; lock to lock is 2); and a reward
 // per km/h of its average speed along the line; per metre of extra path (driven beyond its progress along the line: running
 // wide, weaving)
-const AI_PEN = { offRoad: 1, damage: 150, wreck: 100, smooth: 0, speed: 0, path: 0, contact: 20, gain: 0 };
+const AI_PEN = { offRoad: 1, damage: 150, wreck: 100, smooth: 0, speed: 0, path: 0, contact: 20, gain: 0, limit: 15, lane: 1, harsh: 5, close: 10 };   // (the last four: normal driving's, #383)
 // (with a rival: per m/s of each impact with it, the car behind taking 3/4 of the blame, alongside half; and a reward per
 // metre gained on it over the drive)
 // the weights' count for these inputs and outputs, with h hidden units (0: none)
@@ -7573,12 +7579,14 @@ function aiConfigRead(c) {
   if (Number.isInteger(c?.cores) && c.cores >= 1 && c.cores <= 16) AI_CFG.cores = c.cores;
   if ([1, 2, 4].includes(c?.speed)) AI_CFG.speed = c.speed;
   AI_CFG.onRoad = !!c?.onRoad; AI_CFG.hbTurn = !!c?.hbTurn; AI_CFG.hbNoBrake = !!c?.hbNoBrake;
+  AI_CFG.style = c?.style === 'normal' ? 'normal' : 'race';                // (#383)
+  if (Number.isFinite(c?.leadShare) && c.leadShare >= 0 && c.leadShare <= 1) AI_CFG.leadShare = c.leadShare;
   if (Number.isFinite(c?.hbLock) && c.hbLock >= 0.05 && c.hbLock <= 1) AI_CFG.hbLock = c.hbLock;
   if (c?.draw === false) AI_CFG.draw = false; if (c?.ped3d === false) AI_CFG.ped3d = false;
   for (const k in AI_PEN) if (Number.isFinite(c?.pen?.[k]) && c.pen[k] >= 0) AI_PEN[k] = c.pen[k];
 }
 try { aiConfigRead(JSON.parse(localStorage.getItem('sandbuggy.ai.config') || 'null')); } catch (e) { aiConfig(AI_DEFAULT_INPUTS, false); }
-const aiKeepConfig = () => { try { localStorage.setItem('sandbuggy.ai.config', JSON.stringify({ crash: AI_CFG.crash, crashKmh: AI_CFG.crashKmh, window: AI_CFG.window, lostAfter: AI_CFG.lostAfter, rival: AI_CFG.rival, rivalShare: AI_CFG.rivalShare, rivalCar: AI_CFG.rivalCar, cores: AI_CFG.cores, speed: AI_CFG.speed, onRoad: AI_CFG.onRoad, hbTurn: AI_CFG.hbTurn, hbNoBrake: AI_CFG.hbNoBrake, hbLock: AI_CFG.hbLock, draw: AI_CFG.draw, ped3d: AI_CFG.ped3d, examLaps: AI_CFG.examLaps, flying: AI_CFG.flying, rolling: AI_CFG.rolling, lookTime: AI_CFG.lookTime, lineW: AI_CFG.lineW, racingLine: AI_CFG.racingLine, gAccel: AI_CFG.gAccel, gCorner: AI_CFG.gCorner, gBrake: AI_CFG.gBrake, pace: AI_CFG.pace, off: AI_CFG.off, gens: AI.gens, stopAfter: AI.stopAfter, h: AI.h, inputs: AI.inputs, hb: AI.hb, kp: AI.kp, ks: AI.ks, nb: AI.nb, pen: AI_PEN })); } catch (e) { } };
+const aiKeepConfig = () => { try { localStorage.setItem('sandbuggy.ai.config', JSON.stringify({ crash: AI_CFG.crash, crashKmh: AI_CFG.crashKmh, window: AI_CFG.window, lostAfter: AI_CFG.lostAfter, rival: AI_CFG.rival, rivalShare: AI_CFG.rivalShare, rivalCar: AI_CFG.rivalCar, cores: AI_CFG.cores, speed: AI_CFG.speed, onRoad: AI_CFG.onRoad, hbTurn: AI_CFG.hbTurn, hbNoBrake: AI_CFG.hbNoBrake, hbLock: AI_CFG.hbLock, draw: AI_CFG.draw, ped3d: AI_CFG.ped3d, examLaps: AI_CFG.examLaps, flying: AI_CFG.flying, rolling: AI_CFG.rolling, lookTime: AI_CFG.lookTime, lineW: AI_CFG.lineW, racingLine: AI_CFG.racingLine, gAccel: AI_CFG.gAccel, gCorner: AI_CFG.gCorner, gBrake: AI_CFG.gBrake, pace: AI_CFG.pace, off: AI_CFG.off, gens: AI.gens, stopAfter: AI.stopAfter, h: AI.h, inputs: AI.inputs, hb: AI.hb, kp: AI.kp, ks: AI.ks, nb: AI.nb, style: AI_CFG.style, leadShare: AI_CFG.leadShare, pen: AI_PEN })); } catch (e) { } };
 // another set of inputs or outputs (or pedals / steering like the keyboard's, or no brake): another training (this one stays, under its own key);
 // one not trained yet starts from this one's weights, the new inputs' (and outputs') at nothing: it drives as this one did
 function aiSetInputs(inputs, hb, quiet, kp = AI.kp, ks = AI.ks, nb = AI.nb) {
@@ -7668,6 +7676,7 @@ function aiRay(cx, cz, deg, k) {
 // own speed from its curvature (and banking), then braking back from every bend. With the bots' 0.84 g and 0.76 g, theirs.
 // Optionally (AI_CFG.gAccel > 0) no faster than the car can speed up to from the bend before, either.
 function aiPace() {
+  if (aiNormal()) return aiLimits();                                   // (#383: normal driving: the speed limits)
   const Pt = botPath(), L = aiLine(), D = aiDemoNow(), key = `${AI_CFG.gCorner}|${AI_CFG.gBrake}|${AI_CFG.gAccel}|${L ? AI.lineKey : 'centre'}`;
   if (AI.paceFor === Pt && AI.paceKey === key) return AI.paceV;
   if (D) { AI.paceFor = Pt; AI.paceKey = key; return AI.paceV = Float32Array.from(D.v); }   // the recorded lap's own speeds
@@ -7744,6 +7753,7 @@ function aiDemoNow() {
 // points match the centre's one for one (e: how far left of it); its own direction and curvature for the bearings
 // and the pace notes.
 function aiLine() {
+  if (aiNormal()) return aiLane();                                     // (#383: normal driving: its lane)
   const D = aiDemoNow();
   if (!AI_CFG.racingLine && !D) return null;
   const Pt = botPath(), W = AI_CFG.lineW > 0 ? AI_CFG.lineW : Math.max(0.5, aiHalfW() - 1.6), key = (D ? `demo${D.m}` : `${W}`) + (AI_CFG.onRoad ? 'road' : '');   // (or as much room as set)
@@ -7830,6 +7840,7 @@ function aiObserve(st, dt = AI_DT) {
     }
     case 'sink': { let d = 0; for (const W of car.wheels) if (W.contact) d = Math.max(d, W.sink || 0); aiX[j++] = d / 0.2; break; }
     case 'g': aiX[j++] = st.gf || 0; aiX[j++] = st.gs || 0; break;
+    case 'lead': j = aiLeadIn(j, bi, v); break;                        // (#383: the car ahead in its lane)
     case 'tilt': {                                                     // the body's +x (left) and +z (nose) axes: how high they point
       const r = Math.asin(clamp(2 * (q.x * q.y + q.w * q.z), -1, 1)), pt = Math.asin(clamp(2 * (q.y * q.z - q.w * q.x), -1, 1));
       aiX[j++] = r * 6 / Math.PI; aiX[j++] = pt * 6 / Math.PI; break;
@@ -7884,7 +7895,7 @@ function aiInput(dt) {
 
 // ---------- training ----------
 // a training per course, car, size and inputs (the original 7 without the handbrake: no suffix)
-const aiSig = () => AI.hb || AI.kp || AI.ks || AI.nb || AI.inputs.join() !== AI_DEFAULT_INPUTS.join() ? '.' + AI.inputs.join('+') + (AI.hb ? '+hb' : '') + (AI.kp ? '+kp' : '') + (AI.ks ? '+ks' : '') + (AI.nb ? '+nobrake' : '') : '';
+const aiSig = () => AI.hb || AI.kp || AI.ks || AI.nb || aiNormal() || AI.inputs.join() !== AI_DEFAULT_INPUTS.join() ? '.' + AI.inputs.join('+') + (AI.hb ? '+hb' : '') + (AI.kp ? '+kp' : '') + (AI.ks ? '+ks' : '') + (AI.nb ? '+nobrake' : '') + (aiNormal() ? '+normal' : '') : '';
 const aiKey = () => `sandbuggy.ai.${courseKey()}.${VEH.key}.${AI.h}${aiSig()}`;
 const aiGauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
 // the network that drives (Drive it: the best weights) as the server has it (#333): AI.ident { id, name, creator, sig } is
@@ -7962,7 +7973,7 @@ function aiEndGen() {
 // lead: so many metres driven before the lap that counts starts (a flying lap: a whole lap first); laps: so many timed
 // sc: with the rival (a scenario: aiScenario, aiRaceScen), else alone
 function aiStartEpisode(w, d, limit, lead = 0, laps = 1, sc = null) {
-  const R = sc ? aiRival() : null;
+  const R = sc && !sc.lc ? aiRival() : null;
   if (R) {
     R.mode = AI_CFG.rival === 'replay' ? 'replay' : 'car'; R.w = R.brain ? R.brain.w : sc.w; R.skill = sc.skill;
     if (R.mode === 'replay' && !sc.tape) sc.tape = aiRvRecord(R, (d || -8) + sc.gap, sc.lat, !!d && AI_CFG.rolling, limit, lead + laps * botPath().len + 40);   // (before the ground is put back)
@@ -7970,7 +7981,7 @@ function aiStartEpisode(w, d, limit, lead = 0, laps = 1, sc = null) {
   }
   aiGroundBack();
   repairAll(); AI.acc = 0;
-  aiPlaceCar(d, sc ? sc.myLat : 0, !d && !sc, true, !!d && AI_CFG.rolling);
+  aiPlaceCar(d, sc ? sc.myLat : aiNormal() ? -AI_LANE : 0, !d && !sc && !aiNormal(), true, !!d && AI_CFG.rolling);
   if (R) {
     aiRvSwap(R); repairCar(); aiPlaceCar((d || -8) + sc.gap, sc.lat, false, false, !!d && AI_CFG.rolling); aiRvSwap(R);
     aiRvReady(R);
@@ -7978,6 +7989,7 @@ function aiStartEpisode(w, d, limit, lead = 0, laps = 1, sc = null) {
   if (AI.rv) AI.rv.on = !!R;
   AI.ep = { w, st: { i: -1, dist: 0, lat: 0 }, t: 0, max: 0, chk: 0, chkDist: 0, limit, offM: 0, swing: 0, pc: null, driven: 0, lead, laps, t0: lead ? null : 0, mark: 0, times: [], hb: 0, hbHeld: 0,
     rv: !!R, sc, contact: 0, touches: 0, touching: false, k: 0 };
+  if (aiNormal()) aiNormStart(AI.ep, sc, d);                           // (#383: its books, its car ahead)
 }
 // the car in `car` (ours, or the rival swapped in) d m along the line (0: behind the start line), lat m to the left of it;
 // gate: at the start gate, as a lap starts; mine: our car (the lap's timing follows it); roll: rolling (AI_CFG.rolling)
@@ -8012,16 +8024,17 @@ function aiStep() {
   readInput(AI_DT);
   if (R && R.mode === 'car') { aiRvSwap(R); readInput(AI_DT); aiRvSwap(R); }
   AI.acc += AI_DT;
-  while (AI.acc >= DT) { stepCar(DT); collideGates(DT); if (R) aiRvSub(R, E, E.st, DT); AI.acc -= DT; }
+  while (AI.acc >= DT) { stepCar(DT); collideGates(DT); if (R) aiRvSub(R, E, E.st, DT); if (E.lc) aiLcSub(E, DT); AI.acc -= DT; }
   car.grace = Math.max(0, car.grace - AI_DT); hitCooldown = 1;   // (no crash messages for each try)
   if (R) aiRvLate(R, ++E.k, AI_DT);
   E.t += AI_DT; E.max = Math.max(E.max, E.st.dist); AI.nSim += AI_DT;
   const sp = Math.hypot(car.vel.x, car.vel.z) * AI_DT; E.driven += sp;
   const offNow = Math.abs(E.st.lat) + (AI_CFG.onRoad ? CAR_HW : 0) > aiHalfW();   // off the road (staying on it: any of the car)
   if (offNow) E.offM += sp;
+  if (E.nm) aiNormTally(E, sp);
   if (E.t0 == null && E.st.dist >= E.lead) E.t0 = E.mark = E.t;        // a flying lap: the clock starts at the line, a lap on
   if (E.t0 != null && E.st.dist >= E.lead + (E.times.length + 1) * len) { E.times.push(E.t - E.mark); E.mark = E.t; }   // a timed lap done
-  const why = E.times.length >= E.laps ? 'lap' : Math.abs(E.st.lat) > AI_CFG.off || (AI_CFG.onRoad && E.exam && offNow) ? 'off' : E.st.dist < E.max - 15 ? 'back' : car.wrecked ? 'wreck' : up.y < 0.3 ? 'over'
+  const why = E.crash ? 'crash' : E.times.length >= E.laps ? 'lap' : Math.abs(E.st.lat) > AI_CFG.off || (AI_CFG.onRoad && E.exam && offNow) ? 'off' : E.st.dist < E.max - 15 ? 'back' : car.wrecked ? 'wreck' : up.y < 0.3 ? 'over'
     : E.t >= E.limit ? 'time' : E.t >= E.chk + 4 && E.st.dist - E.chkDist < 4 ? 'stuck' : null;
   if (E.t >= E.chk + 4) { E.chk = E.t; E.chkDist = E.st.dist; }
   if (!why) return null;
@@ -8029,11 +8042,11 @@ function aiStep() {
   const timed = E.t - (E.t0 ?? E.t), run = E.times.length ? Math.max(...E.times) : timed, prog = E.max - E.lead;
   const dmg = 1 - carCondition(), kmh = Math.max(0, prog) / Math.max(timed, 1) * 3.6, extra = Math.max(0, E.driven - E.max);
   const gain = R ? E.st.dist - R.st.dist : 0, cpen = R ? AI_PEN.contact * E.contact - AI_PEN.gain * gain : 0;   // the rival: its impacts, the metres gained on it
-  const pen = AI_PEN.offRoad * E.offM + AI_PEN.damage * dmg + (car.wrecked ? AI_PEN.wreck : 0) + AI_PEN.smooth * E.swing + AI_PEN.path * extra - AI_PEN.speed * kmh + cpen;
+  const pen = AI_PEN.offRoad * E.offM + AI_PEN.damage * dmg + (car.wrecked ? AI_PEN.wreck : 0) + AI_PEN.smooth * E.swing + AI_PEN.path * extra - AI_PEN.speed * kmh + cpen + (E.nm ? aiNormPen(E) : 0);
   const fit = (why === 'lap' ? len + AI_LAP_BONUS * Math.max(0, aiLapT() - run) : prog / E.laps) - pen;   // (not all the laps: below any that did them)
   const vEnd = Math.round(Math.hypot(car.vel.x, car.vel.z) * 3.6);   // (km/h, as it ended: what ending badly costs, aiEndCost)
   AI.last = { why, at: Math.round(prog), vEnd, t: +E.t.toFixed(1), lap: why === 'lap' ? +run.toFixed(2) : null, laps: E.times.map(x => +x.toFixed(2)), hb: +E.hb.toFixed(1), hbHeld: +E.hbHeld.toFixed(1), x: Math.round(car.pos.x), z: Math.round(car.pos.z), offM: Math.round(E.offM), dmg: Math.round(dmg * 100), wrecked: car.wrecked, pen: Math.round(pen), kmh: Math.round(kmh), swing: +E.swing.toFixed(1), extra: Math.round(extra),
-    rival: R ? { kind: E.sc.kind, contact: +E.contact.toFixed(1), touches: E.touches, gain: Math.round(gain), cpen: Math.round(cpen), dmgF: dmg } : null };
+    rival: R ? { kind: E.sc.kind, contact: +E.contact.toFixed(1), touches: E.touches, gain: Math.round(gain), cpen: Math.round(cpen), dmgF: dmg } : null, normal: E.nm ? aiNormLast(E) : null };
   return fit;
 }
 // The ground as the world was built (the heights are B's, the editor's strokes in both; how packed it is, C, is kept
@@ -8088,7 +8101,7 @@ function aiGroundBack() {
 // it changes, the best's score is another exam's
 function aiExamKind() {
   return [AI_CFG.flying ? (AI_CFG.examLaps > 1 ? 'flying2x' + AI_CFG.examLaps : 'flying2') : 'line', AI_CFG.pace, AI_CFG.gCorner, AI_CFG.gBrake, AI_CFG.gAccel, AI_CFG.racingLine ? AI_CFG.lineW : '-',
-    AI_CFG.lookTime ? 't' : 'm', AI_CFG.off + (AI_CFG.onRoad ? 'road' : ''), (D => D ? 'demo' + (D.time ? Math.round(D.time * 1000) : '') : '')(aiDemoNow()), JSON.stringify(AI_PEN), ...(aiRaceExam() ? ['race:' + AI_CFG.rival + (aiRivalKey() !== VEH.key ? ':' + aiRivalKey() + ':' + (AI.rv?.brain?.lap ?? '') : '')] : []),
+    AI_CFG.lookTime ? 't' : 'm', AI_CFG.off + (AI_CFG.onRoad ? 'road' : ''), (D => D ? 'demo' + (D.time ? Math.round(D.time * 1000) : '') : '')(aiDemoNow()), aiPenKey(), ...(aiNormal() ? [AI_LEAD_EXAM] : []), ...(aiRaceExam() ? ['race:' + AI_CFG.rival + (aiRivalKey() !== VEH.key ? ':' + aiRivalKey() + ':' + (AI.rv?.brain?.lap ?? '') : '')] : []),
     ...(aiLapT() > AI_T ? ['T' + Math.round(aiLapT())] : []),        // (a long course's lap time, #348)
     ...(car.awd && car.split !== 0.5 ? ['split' + car.split] : []),
     ...(car.pIdx !== VEH.pIdx ? ['psi' + PRESSURES[car.pIdx].psi] : []), ...(car.awd !== !!VEH.awd ? ['awd' + +car.awd] : []),   // (#332)
@@ -8096,7 +8109,7 @@ function aiExamKind() {
 }
 // with a rival (AI_CFG.rival), each exam is also a race: a lap from the grid alongside it (the latest of the rivals, at its
 // best), whose impacts, damage and not finishing cost (aiRaceCost)
-const aiRaceExam = () => AI_CFG.rival !== 'off' && !!aiRival();
+const aiRaceExam = () => !aiNormal() && AI_CFG.rival !== 'off' && !!aiRival();
 const aiRaceScen = () => { const g = Math.min(2.2, aiHalfW() * 0.4); return { kind: 'race', gap: 0, lat: g, myLat: -g, skill: 1, w: AI.rvPool[AI.rvPool.length - 1] || AI.best || AI.w }; };
 const aiRaceCost = L => (L.why === 'lap' ? 0 : AI_CFG.crash) + (L.rival ? L.rival.cpen + AI_PEN.damage * L.rival.dmgF : 0) + (L.wrecked ? AI_PEN.wreck : 0);
 // an exam now: {fit, solo: the lap's score without the race}; AI.last is the lap's, AI.lastRace the race's
@@ -8108,7 +8121,7 @@ function aiExamRun(w) {
   AI.ep = null; AI.lastRace = AI.last; AI.last = solo;
   return { fit: fit - aiRaceCost(AI.lastRace), solo: fit };
 }
-const aiExamStart = w => { AI_CFG.flying ? aiStartEpisode(w, 0, aiLapT() * (1 + AI_CFG.examLaps) / 2, botPath().len, AI_CFG.examLaps) : aiStartEpisode(w, 0, aiLapT()); AI.ep.exam = true; };   // (an exam: staying on the road is a must)
+const aiExamStart = w => { AI_CFG.flying ? aiStartEpisode(w, 0, aiLapT() * (1 + AI_CFG.examLaps) / 2, botPath().len, AI_CFG.examLaps, aiLeadExam()) : aiStartEpisode(w, 0, aiLapT(), 0, 1, aiLeadExam()); AI.ep.exam = true; };   // (an exam: staying on the road is a must)
 // the racing line's point d metres on from the start line (botPath's start, s0, is elsewhere)
 function aiLineAt(d) {
   const Pt = botPath();
@@ -8176,7 +8189,7 @@ function aiTick() {
 }
 // ---------- the best laps on this course: every training in this browser (a car, a network), the fastest first ----------
 function aiBestLaps() {
-  const pre = `sandbuggy.ai.${courseKey()}.`, flags = ['hb', 'kp', 'ks', 'nobrake'], rows = [];
+  const pre = `sandbuggy.ai.${courseKey()}.`, flags = ['hb', 'kp', 'ks', 'nobrake', 'normal'], rows = [];
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i); if (!k || !k.startsWith(pre)) continue;
     const m = k.slice(pre.length).match(/^([^.]+)\.(\d+)(?:\.(.+))?$/); if (!m || !VEHICLE_LIST[m[1]]) continue;
@@ -8184,7 +8197,7 @@ function aiBestLaps() {
     if (d?.bestLap == null) continue;
     const tok = m[3] ? m[3].split('+') : [], inputs = m[3] ? tok.filter(t => !flags.includes(t)) : AI_DEFAULT_INPUTS, ex = String(d.exam || 'line').split(' ')[0];
     rows.push({ key: k, car: m[1], lap: d.bestLap, gen: d.gen | 0, at: d.bestAt || null, np: aiShape(inputs, tok.includes('hb'), +m[2]).np, h: +m[2],
-      opts: [tok.includes('hb') && 'handbrake', tok.includes('nobrake') && 'no brake', tok.includes('kp') && '⌨ pedals', tok.includes('ks') && '⌨ steering', inputs.includes('rival') && 'rival inputs'].filter(Boolean),
+      opts: [tok.includes('normal') && 'normal driving', tok.includes('hb') && 'handbrake', tok.includes('nobrake') && 'no brake', tok.includes('kp') && '⌨ pedals', tok.includes('ks') && '⌨ steering', inputs.includes('rival') && 'rival inputs'].filter(Boolean),
       exam: ex === 'line' ? 'a lap from the line' : ex.startsWith('flying2x') ? `slowest of ${ex.slice(8)} flying laps` : 'a flying lap' });
   }
   return rows.sort((a, b) => a.lap - b.lap);
@@ -8699,7 +8712,7 @@ function seeFrame() {
     if (has('offset')) row(sgn(val('offset')), 'offset');
     if (has('yaw')) row(sgn(val('yaw')), 'yaw');
     if (has('pace')) row(sgn(val('pace')), 'pace', 0, ` <i>· ${kmh(aiPace()[bi])} here</i>`);
-    for (const id of ['g', 'wslip', 'sink', 'tilt', 'rival']) if (has(id)) AI_INPUTS.find(d => d.id === id).names.forEach((_, k) => row(0x6b7680, id, k));
+    for (const id of ['g', 'wslip', 'sink', 'tilt', 'rival', 'lead']) if (has(id)) AI_INPUTS.find(d => d.id === id).names.forEach((_, k) => row(0x6b7680, id, k));
     if (rows.length) {
       const N = Math.max(...rows.map(q => AI.names[q.v.j].length)), A = Math.max(...rows.map(q => SEE.wn[q.v.j]));
       seeLab('car', X, Y + 1, Z, rows.map(q => `${dot(q.c)}<i>${AI.names[q.v.j].padEnd(N)}</i> ${q.v.n.padStart(A)}${q.v.u && q.v.u[0] !== '°' ? ' ' : ''}${q.v.u}${q.more}`).join('<br>'), SEE_LINE, true);
@@ -8985,6 +8998,7 @@ const AI_ABOUT = {
   sink: 'How deep the wheels sink: digging itself in, on sand.',
   g: 'The g it pulls, forward and sideways: how hard it accelerates, brakes and corners.',
   rival: 'Where the rival car is: ahead, behind, to the side, and how fast we close on it.',
+  lead: 'The car ahead in its lane: how near, how fast we close on it, the headway and the time to reach it. Normal driving: brake for it, keep 2 s behind.',
   tilt: 'How far it leans and pitches: about to roll over?',
   sides: 'Where the road’s two sides are at each distance: the room it has and the shape of the bend, whatever line it follows.',
   bank: 'How much the road leans to the side there: a banked bend holds more speed, one that leans the wrong way less.',
@@ -9177,14 +9191,7 @@ function aiRival() {
   if (!own && !brain) return null;
   if (AI.rv && AI.rv.key === key) { AI.rv.ck = ck; AI.rv.brain = brain; return AI.rv; }
   if (AI.rv) { if (AI.rv.in) aiRvSwap(AI.rv); scene.remove(AI.rv.V.vis); }
-  const V = makeRoadVehicle(key); V.mpPaint = 0x1f6fff;            // blue: told apart from ours (and kept when its model loads)
-  setPaint(V, V.mpPaint, false); if (MODELS[V.key]) loadModel(V); V.vis.visible = false;
-  const c = { mass: V.mass, I: V.I.clone(), pos: new THREE.Vector3(), vel: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), steer: 0, throttle: 0, awd: V.awd, pIdx: V.pIdx, aids: car.aids, split: carSplit(V),
-    R: V.R, REST: V.REST, K: V.K, CB: V.CB, CR: V.CR, Iw: V.Iw, wheels: V.wheels, hull: V.hull, eng: { rpm: V.eng.idle, gear: 1, shiftT: 0, load: 0, cut: false, reverse: false, liftT: 9, lastPower: 0, popT: 0, tc: 1, sinceShift: 0 },
-    dmg: { front: 0, rear: 0, left: 0, right: 0, roof: 0, under: 0 }, hullC: new Uint8Array(V.hull.length), grace: 0, wrecked: false, isRival: true, rivalCtl: { throttle: 0, brake: 0, steer: 0, handbrake: false } };
-  return AI.rv = { key, ck, brain, V, c, keys: [...new Set([...Object.keys(car), ...Object.keys(c)])], VIS: V.vis, ENG: V.eng, P: V.pressures, box: V.box.slice(),
-    inp: { throttle: 0, brake: 0, steer: 0, handbrake: false }, f: [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0)], hc: 1, hook: null, rhook: null,
-    in: false, on: false, st: { i: -1, dist: 0, lat: 0 }, w: null, skill: 1, mode: 'car', tape: null, dAcc: 0 };
+  return AI.rv = Object.assign(aiCarState(key, 0x1f6fff), { ck, brain, on: false, w: null, skill: 1, mode: 'car', tape: null });   // (blue: told apart from ours)
 }
 const aiRvTmp = new THREE.Vector3();
 // another car's driver: its best training on this course in this browser (the fastest lap), as trained: its inputs, size
@@ -9321,6 +9328,7 @@ function aiCarDent(nx, nz, l, vn) {
 // a generation's meeting with the rival (AI_CFG.rivalShare of them): ahead and slower (to catch and pass), alongside, or
 // close behind (no braking in front of it); against one of the earlier bests (AI.rvPool), or the best
 function aiScenario() {
+  if (aiNormal()) return aiLeadScen();                                 // (#383: a car ahead, not a rival)
   if (AI_CFG.rival === 'off' || !aiRival() || Math.random() >= AI_CFG.rivalShare) return null;
   const k = Math.floor(Math.random() * 3), rnd = Math.random, sd = rnd() < 0.5 ? 1 : -1, g = Math.min(2.2, aiHalfW() * 0.4);
   const sc = k === 0 ? { kind: 'catch', gap: 6 + rnd() * 19, lat: (rnd() - 0.5) * 3, myLat: 0, skill: 0.8 + rnd() * 0.13 }
@@ -9332,7 +9340,7 @@ function aiScenario() {
 // the rivals: a copy of the best every AI_CFG.rivalEvery generations (the last 4 kept); the newest is the exams' race,
 // so the best races it at once (its score was against an older one)
 function aiRvKeep() {
-  if (AI_CFG.rival === 'off' || !AI.best || !aiRival() || AI.rv.brain) return;   // (another car: its own driver, not ours)
+  if (aiNormal() || AI_CFG.rival === 'off' || !AI.best || !aiRival() || AI.rv.brain) return;   // (another car: its own driver, not ours)
   if (AI.rvPool.length && AI.gen % AI_CFG.rivalEvery) return;
   AI.rvPool.push(Float32Array.from(AI.best)); if (AI.rvPool.length > 4) AI.rvPool.shift();
   if (AI.par && aiPoolOk()) {                                          // on several cores: a worker races it (here it froze the page for a second)
@@ -9675,6 +9683,585 @@ AI.el.querySelector('#aiWatch').addEventListener('click', e => {
   aiShow();
 });
 AI.el.querySelector('#aiHQ').addEventListener('change', e => { e.target.blur(); aiSetSize(+e.target.value); });
+// ---------- normal driving and traffic (#383) ----------
+// NORMAL DRIVING (the lab's "driving: normal", AI_CFG.style): a network that drives as people do on a road, not round a
+// circuit as fast as it goes. What it follows is the right lane's middle (aiLane: AI_LANE right of the course's centre, in
+// place of the racing line), its pace notes are the speed limits (aiLimits: the endless road's signs; on a course the same
+// rule from its bends, aiLimitsLoop), and it sees the car ahead in its lane (the input `lead`, aiLeadIn: how near, how
+// fast it closes on it, the headway, the time to reach it). A drive is scored as a race's (metres, the lap) less what a
+// careful driver doesn't do (AI_PEN's normal keys, AI_PEN_N: seconds over the limit, metres out of its lane, seconds of
+// harsh g, seconds closer than 1 s behind the car ahead), and touching the car ahead ends it (a crash). Part of a
+// generation's tries (AI_CFG.leadShare) have a car ahead (aiLeadScen): a kinematic one on the lane, cruising, slowing,
+// braking to a stop or standing; the exam is a lap behind one that stops and slows at set places (aiLeadExam). Its
+// training is another than the racing one (aiSig: +normal), and a saved network keeps its style (AI_CFG).
+// TRAFFIC (the endless road's card): cars on the road, the same way as ours and oncoming (TRAF.same, TRAF.onc), each a
+// whole car with the physics (the rival's shape: aiCarState, swapped in by aiRvSwap for its steps), driven by its own
+// model's normal-driving network (Use for traffic in the lab: carsim.traffic.nets; else the newest normal training of it
+// in this browser), or, for want of any, by a plain scripted driver (trafScript). Only those near enough are in the
+// world (it is 400 m square: TRAF_EDGE); the others move on along the road by themselves (their road index g, their
+// speed v) until they come into it. A car reads its way along the road (TRAF.pathF, the oncoming TRAF.pathR: the road
+// reversed) as a network reads a course: botPath gives it (AI_PATH) while it decides. The world moving (endShift) moves
+// them (trafShift) and the ways are rebuilt with the stretch (endSlice: trafPaths). Not in races, the editor or workers;
+// placed from the road's seed (TRAF.rnd): the same road, the same traffic.
+const AI_LANE = ROAD_HALF * 0.375;                                       // the lane's middle: 2.25 m right of the road's (lanes of 4.5 m)
+const AI_LANE_OUT = 1.3;                                                 // out of its lane: its side over the lane's line
+const AI_LEAD_FAR = 100, AI_LEAD_LEN = 4.8;                              // the car ahead is seen so far (bumper to bumper); two half-lengths
+const AI_LEAD_EXAM = 'normal1';                                         // the exam's version (its car ahead's program)
+const AI_PEN_N = ['limit', 'lane', 'harsh', 'close'];                   // AI_PEN's normal-driving keys
+function aiNormal() { return AI_CFG.style === 'normal'; }
+// the penalties as an exam's kind has them: a race's without the normal ones (their kind as before #383)
+function aiPenKey() { const p = {}; for (const k in AI_PEN) if (aiNormal() || !AI_PEN_N.includes(k)) p[k] = AI_PEN[k]; return JSON.stringify(p); }
+// an open way (the endless road's stretch, a traffic car's way): no wrapping round from its end to its start
+function aiOpen(Pt) { return !!Pt.open || (END.on && !!TRACK.open && Pt.key === TRACK); }
+
+// the right lane as the line it follows: the course's points, AI_LANE to the right (botPath's tangents and bends)
+function aiLane() {
+  const Pt = botPath();
+  if (AI.lineFor === Pt && AI.lineKey === 'lane') return AI.line;
+  const P = Pt.P, n = Pt.n, e = new Float32Array(n).fill(-AI_LANE), x = new Float32Array(n), z = new Float32Array(n), tx = new Float32Array(n), tz = new Float32Array(n), k = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const p = P[i]; x[i] = p.x + p.tz * e[i]; z[i] = p.z - p.tx * e[i]; tx[i] = p.tx; tz[i] = p.tz; k[i] = p.k; }
+  AI.lineFor = Pt; AI.lineKey = 'lane';
+  return AI.line = { e, x, z, tx, tz, k, ds: Pt.ds, len: Pt.len, lane: true };
+}
+// the speed limit at each of the course's points, m/s
+function aiLimits() {
+  const Pt = botPath();
+  if (AI.limFor === Pt) return AI.limV;
+  const n = Pt.n, v = new Float32Array(n);
+  if (Pt.roadS) for (let i = 0; i < n; i++) v[i] = endLim(Math.max(0, Pt.roadS[i])) / 3.6;                       // (a traffic car's way)
+  else if (END.on && TRACK.open && END.sl && Pt.key === TRACK) for (let i = 0; i < n; i++) v[i] = endLim(END.sl.s0 + Math.round(i * Pt.ds)) / 3.6;   // (the road's stretch: its signs)
+  else { const L = aiLimitsLoop(Pt); for (let i = 0; i < n; i++) v[i] = L[i] / 3.6; }
+  AI.limFor = Pt;
+  return AI.limV = v;
+}
+// A course's limits (km/h), by the endless road's rule (endLim: change one, change the other): in a bend what it takes at
+// an easy END_ALAT across, rounded down to a sign (20 for a course's hairpins, under the road's 30); posted as far before
+// it as END_DEC slows from 110 to it, lifted 25 m after; a higher limit that would last under END_JOIN m is not posted.
+// Each point by its own bend (the course's curvature there, botPath's), round the lap
+function aiLimitsLoop(Pt) {
+  const P = Pt.P, n = Pt.n, ds = Pt.ds, z = new Uint8Array(n).fill(110), wrap = i => ((i % n) + n) % n;
+  const sign = v => v * 3.6 < 29.5 ? 20 : endQ(v);
+  for (let j = 0; j < n; j++) {
+    const L = sign(Math.sqrt(END_ALAT / Math.max(Math.abs(P[j].k), 1e-5))); if (L >= 110) continue;
+    const pre = Math.round((END_VMAX ** 2 - (L / 3.6) ** 2) / (2 * END_DEC) / ds), post = Math.round(25 / ds);
+    for (let t = j - pre; t <= j + post; t++) { const k = wrap(t); if (L < z[k]) z[k] = L; }
+  }
+  const J = Math.min(n - 1, Math.round(END_JOIN / ds)), e = new Uint8Array(n), out = new Uint8Array(n);
+  for (let j = 0; j < n; j++) { let m = 255; for (let t = j; t <= j + J; t++) { const q = z[wrap(t)]; if (q < m) m = q; } e[j] = m; }
+  for (let i = 0; i < n; i++) { let m = 0; for (let j = i - J; j <= i; j++) { const q = e[wrap(j)]; if (q > m) m = q; } out[i] = m; }
+  return out;
+}
+// (the limit d metres on from the start line, as aiLineAt counts)
+function aiLimAt(d) { const Pt = botPath(); aiLineAt(0); return aiLimits()[((AI.s0 + Math.round(d / Pt.ds)) % Pt.n + Pt.n) % Pt.n]; }
+
+// ---- the car ahead ----
+// the other cars as the one deciding sees them ({ x, z, vx, vz }): a traffic car's (TRAF.me), a try's car ahead, or the
+// traffic for ours driving on the endless road
+function aiOthers() {
+  if (TRAF.me) return TRAF.me;
+  if (AI.ep) return AI.ep.lc ? [AI.ep.lc] : [];
+  return END.on && TRAF.act.length ? trafSnaps(null) : [];
+}
+// the nearest car ahead in its lane, within AI_LEAD_FAR m along the course: { gap (bumper to bumper, m), v (its speed along
+// the course), x, z } or null. In its lane: across the course, within 2.8 m of the line it follows there
+function aiLeadFind(bi) {
+  const O = aiOthers(); if (!O.length || bi < 0) return null;
+  const Pt = botPath(), P = Pt.P, n = Pt.n, ds = Pt.ds, RL = aiLine(), open = aiOpen(Pt), far = Math.ceil((AI_LEAD_FAR + AI_LEAD_LEN + 3) / ds), reach = (far * ds + 15) ** 2;
+  let best = null;
+  for (const o of O) {
+    const ex = o.x - P[bi].x, ez = o.z - P[bi].z; if (ex * ex + ez * ez > reach) continue;
+    let jo = -1, kk = 0, bd = Infinity;
+    for (let k = -2; k <= far; k++) {
+      let j = bi + k; if (open) { if (j < 0 || j >= n) continue; } else j = ((j % n) + n) % n;
+      const q = P[j], d = (q.x - o.x) ** 2 + (q.z - o.z) ** 2; if (d < bd) { bd = d; jo = j; kk = k; }
+    }
+    if (jo < 0 || bd > 64) continue;                                     // (not on the course here)
+    const q = P[jo], lat = (o.x - q.x) * q.tz - (o.z - q.z) * q.tx;
+    if (Math.abs(lat - (RL ? RL.e[jo] : 0)) > 2.8) continue;            // (another lane: the oncoming, a car passing)
+    const gc = kk * ds; if (gc < 2.5) continue;                          // (alongside, behind)
+    const gap = Math.max(0, gc - AI_LEAD_LEN);
+    if (!best || gap < best.gap) best = { gap, v: o.vx * q.tx + o.vz * q.tz, x: o.x, z: o.z };
+  }
+  return best;
+}
+// the input: how near it is (1 touching, 0 at AI_LEAD_FAR m or none), how fast we close on it (/10 m/s), the headway (1 at
+// 0 s, 0 at 3 s or more), the time to reach it at that closing speed (1 at 0 s, 0 at 5 s or more; 0 if not closing)
+function aiLeadIn(j, bi, v) {
+  const f = AI.leadSeen = aiLeadFind(bi);
+  if (!f) { aiX[j] = aiX[j + 1] = aiX[j + 2] = aiX[j + 3] = 0; return j + 4; }
+  const cl = v - f.v;
+  aiX[j] = clamp(1 - f.gap / AI_LEAD_FAR, 0, 1);
+  aiX[j + 1] = clamp(cl / 10, -2, 2);
+  aiX[j + 2] = clamp(1 - f.gap / Math.max(Math.abs(v), 0.5) / 3, 0, 1);
+  aiX[j + 3] = cl > 0.2 ? clamp(1 - f.gap / cl / 5, 0, 1) : 0;
+  return j + 4;
+}
+
+// ---- a try's car ahead: kinematic, on the lane, cruising at a share of the limits (cr); an event: slowing at dec to `to`
+// of that (0: stopping), held there `hold` s, then on again; a try's after t s, the exam's at places on the lap (atD) ----
+// a generation's (AI_CFG.leadShare of them in normal mode; Math.random: the tab plans, the workers get it with the job)
+function aiLeadScen() {
+  if (Math.random() >= AI_CFG.leadShare) return null;
+  const r = Math.random, u = r(), kind = u < 0.25 ? 'cruise' : u < 0.6 ? 'brake' : u < 0.8 ? 'slow' : 'stopped';
+  const lc = { kind, gap: kind === 'stopped' ? 40 + r() * 100 : 8 + r() * 25, gapS: kind === 'stopped' ? 1.5 : 0.8 + r() * 1.4, v0: kind === 'stopped' ? 0 : 0.5 + r() * 0.4,
+    cr: kind === 'stopped' ? 0 : 0.55 + r() * 0.4, lat: (r() - 0.5) * 0.6, ev: null, evD: null };
+  if (kind === 'brake') lc.ev = { t: 1.5 + r() * 7, dec: 3 + r() * 5, to: 0, hold: r() < 0.5 ? 1e9 : 2 + r() * 4 };
+  if (kind === 'slow') lc.ev = { t: 1.5 + r() * 7, dec: 1.5 + r() * 2.5, to: 0.25 + r() * 0.35, hold: 3 + r() * 6 };
+  return { kind: 'lead', myLat: -AI_LANE, lc };
+}
+// the exam's (normal mode): 40 m ahead on the grid, at 0.9 of the limits; a hard stop a third of the way round (6 m/s²,
+// 3 s standing), a slowing to 0.4 of them two thirds round (2.5 m/s², 6 s); every lap. null: a race's exam (none)
+const aiLeadExam = () => !aiNormal() ? null : { kind: 'lead', myLat: -AI_LANE, lc: { kind: 'exam', gap: 40, gapS: 0, v0: 0, cr: 0.9, lat: 0, ev: null,
+  evD: [{ at: 0.33, dec: 6, to: 0, hold: 3 }, { at: 0.67, dec: 2.5, to: 0.4, hold: 6 }] } };
+// the episode's normal-driving books (E.nm), and its car ahead (E.lc), placed ahead of ours (gapS: seconds at our speed more)
+function aiNormStart(E, sc, d) {
+  E.nm = { fast: 0, laneM: 0, harsh: 0, close: 0 };
+  const lc = sc?.lc; if (!lc) return;
+  const v0 = Math.hypot(car.vel.x, car.vel.z), s = (d || -8) + AI_LEAD_LEN + lc.gap + lc.gapS * v0;
+  E.lc = { p: lc, s, v: Math.min(lc.v0, lc.cr) * aiLimAt(s), t: 0, ev: null, u: null, x: 0, z: 0, y: 0, fx: 0, fz: 1, vx: 0, vz: 0 };
+  aiLcPose(E.lc);
+}
+// its place on the lane, its heading and velocity, the ground's height under it
+function aiLcPose(L) {
+  const Pt = botPath(), P = Pt.P, n = Pt.n, RL = aiLane(), f = AI.s0 + L.s / Pt.ds, i0 = Math.floor(f), t = f - i0, a = ((i0 % n) + n) % n, b = (a + 1) % n, o = L.p.lat || 0;
+  const tx = lerp(P[a].tx, P[b].tx, t), tz = lerp(P[a].tz, P[b].tz, t), tl = Math.hypot(tx, tz) || 1;
+  L.fx = tx / tl; L.fz = tz / tl;
+  L.x = lerp(RL.x[a], RL.x[b], t) + L.fz * o; L.z = lerp(RL.z[a], RL.z[b], t) - L.fx * o;
+  L.vx = L.fx * L.v; L.vz = L.fz * L.v;
+  L.y = surfaceAt(L.x, L.z, car.pos.y + 4);
+}
+// dt on: its speed (the limits eased to at 2 / 3 m/s², or its event), its place
+function aiLcStep(L, dt) {
+  const p = L.p, cruise = p.cr * aiLimAt(L.s);
+  if (!L.ev && p.ev && L.t >= p.ev.t && !L.done) { L.ev = { ...p.ev, ph: 0 }; L.done = true; }
+  if (p.evD) {                                                           // (the exam's: as it passes their places, each lap)
+    const len = botPath().len, u = (L.s / len % 1 + 1) % 1;
+    if (L.u != null && !L.ev) for (const e of p.evD) if ((L.u < e.at && u >= e.at) || (L.u > u && (e.at > L.u || e.at <= u))) { L.ev = { ...e, ph: 0 }; break; }
+    L.u = u;
+  }
+  const ev = L.ev;
+  if (ev) {
+    const tgt = ev.to * cruise;
+    if (ev.ph === 0) { L.v = Math.max(tgt, L.v - ev.dec * dt); if (L.v <= tgt + 1e-3) ev.ph = 1; }
+    else { L.v = tgt; if ((ev.hold -= dt) <= 0) L.ev = null; }
+  } else L.v = L.v < cruise ? Math.min(cruise, L.v + 2 * dt) : Math.max(cruise, L.v - 3 * dt);
+  L.s += L.v * dt; L.t += dt;
+}
+// a physics step's worth (in aiStep's, after ours): it moves on; touching it is a crash (the try ends: aiStep's 'crash')
+function aiLcSub(E, dt) {
+  const L = E.lc; aiLcStep(L, dt); aiLcPose(L);
+  if (Math.abs(car.pos.y - L.y) > 2.5) return;
+  const A = ccOurs(CC.a), O = ccBody(CC.b, L.x, L.z, L.fx, L.fz, 0.95, 2.4, -2.4, L.vx, L.vz, 0, 0, 0), H = ccSolve(A, O);
+  if (!H) return;
+  ccOursBack(A);
+  if (H.vn > 1.5) aiCarDent(H.nx, H.nz, (H.cx - car.pos.x) * A.fx + (H.cz - car.pos.z) * A.fz, H.vn);
+  E.crash = true; E.hitV = Math.max(E.hitV || 0, H.vn || 0);
+}
+// a step's books (after the physics): over the limit, out of its lane, harsh, too close behind the car ahead
+function aiNormTally(E, sp) {
+  const N = E.nm, bi = E.st.i; if (bi < 0) return;
+  const v = car.vel.x * fwd.x + car.vel.z * fwd.z;
+  if (v > aiLimits()[bi] + 5 / 3.6) N.fast += AI_DT;
+  if (Math.abs(E.st.lat + AI_LANE) > AI_LANE_OUT) N.laneM += sp;
+  if (Math.abs(E.st.gf || 0) > 0.35 || Math.abs(E.st.gs || 0) > 0.5) N.harsh += AI_DT;
+  if (E.lc && v > 3) { const f = aiLeadFind(bi); if (f && f.gap < v) N.close += AI_DT; }
+}
+const aiNormPen = E => AI_PEN.limit * E.nm.fast + AI_PEN.lane * E.nm.laneM + AI_PEN.harsh * E.nm.harsh + AI_PEN.close * E.nm.close;
+const aiNormLast = E => ({ fast: +E.nm.fast.toFixed(1), laneM: Math.round(E.nm.laneM), harsh: +E.nm.harsh.toFixed(1), close: +E.nm.close.toFixed(1), pen: Math.round(aiNormPen(E)), lead: E.lc ? E.lc.p.kind : null, hit: E.crash ? +(E.hitV || 0).toFixed(1) : null });
+
+// ---- the lab: the style, the share of tries with a car ahead, the penalties, Use for traffic ----
+function aiSetStyle(s) {
+  s = s === 'normal' ? 'normal' : 'race';
+  if (s === AI_CFG.style) return;
+  if (AI.training) aiTrain(false);
+  const was = aiWas();
+  AI.drive = false; AI_CFG.style = s; aiKeepConfig(); aiLoad();
+  if (was && !AI.gen && !AI.best && !was.h === !AI.h) aiCarry(was);  // (a new one starts from the other: it drives as that did)
+  aiShow();
+  flash(s === 'race' ? 'Racing: a training of its own' : AI.inputs.includes('lead') ? 'Normal driving: a training of its own' : 'Normal driving: tick the car-ahead inputs', '#9fd4ff', 3);
+}
+// this network as the traffic's driver of this car (the endless road's cars of this model)
+function aiUseForTraffic() {
+  const w = AI.best || AI.w;
+  if (!aiNormal()) { flash('Only a normal-driving network drives in traffic (driving: normal)', '#ffd88a', 2.5); return false; }
+  if (!w || (!AI.gen && !AI.best)) { flash('Train it first', '#ffd88a', 2); return false; }
+  const all = trkGet('carsim.traffic.nets', {}) || {};
+  all[VEH.key] = { w: [...w], inputs: AI.inputs, h: AI.h, hb: AI.hb, kp: AI.kp, ks: AI.ks, nb: AI.nb, cfg: { pace: AI_CFG.pace, lookTime: AI_CFG.lookTime, bearing: AI_CFG.bearing },
+    name: AI.ident?.name || null, gen: AI.gen, at: Date.now() };
+  if (!trkSet('carsim.traffic.nets', all)) { flash('Browser storage is full', '#ff8a7a', 2.5); return false; }
+  TRAF.brains.clear(); aiNormShow();
+  flash(`The ${VEH.name}s on the endless road now drive with this network`, '#9fd4ff', 3);
+  if (END.on) trafReset();
+  return true;
+}
+function aiNormShow() {
+  if (AI_WK || !AI.el) return;
+  const sel = AI.el.querySelector('#aiStyle'); if (sel && sel.value !== AI_CFG.style) sel.value = AI_CFG.style;
+  const f = AI.el.querySelector('#aiLeadShare'); if (f && document.activeElement !== f) f.value = AI_CFG.leadShare;
+  const nets = trkGet('carsim.traffic.nets', {}) || {}, mine = nets[VEH.key], say = AI.el.querySelector('#aiTrafSay');
+  if (say) say.textContent = `${mine ? `The ${VEH.short || VEH.name}s in traffic drive with ${mine.name ? `“${mine.name}”` : 'a network of yours'} (generation ${mine.gen}). ` : ''}`
+    + `In traffic: ${Object.keys(nets).filter(k => VEHICLE_LIST[k]).map(k => ROAD_CARS[k].short || ROAD_CARS[k].name).join(', ') || 'no car has one yet'}.`;
+  const b = AI.el.querySelector('#aiUseTraf'); if (b) b.disabled = !aiNormal() || (!AI.gen && !AI.best);
+  const L = AI.lastExam?.normal, el = AI.el.querySelector('#aiNormInfo');
+  if (el) el.textContent = aiNormal() && L ? `Normal driving, last exam: ${L.hit != null ? `hit the car ahead (${L.hit} m/s) · ` : ''}${L.fast} s over the limit · ${L.laneM} m out of its lane · ${L.harsh} s harsh · ${L.close} s too close (−${L.pen})` : '';
+}
+if (!AI_WK) {
+  const q = AI.el.querySelector('#aiHQ').closest('label');
+  q.insertAdjacentHTML('beforebegin', `<label class="qc" title="Race: round the course as fast as it goes, by the racing line (or the centre) and the pace notes. Normal: as people drive on a road: in the right lane, at the speed limits, braking for the car ahead (part of the tries have one) and never touching it; the endless road's traffic drives with such networks (Use for traffic, in Inputs, outputs and penalties). Each style is a training of its own">driving <select id="aiStyle"><option value="race">race</option><option value="normal">normal</option></select></label>`);
+  AI.el.querySelector('#aiRaceInfo').insertAdjacentHTML('afterend', '<div class="sub" id="aiNormInfo"></div>');
+  AI.el.querySelector('#aiCfg .card').insertAdjacentHTML('beforebegin', `<div class="card pen" id="aiNormCard"><div class="h3">Normal driving (driving: normal)</div><div class="note">in its lane, at the limits, behind the car ahead; metres off a drive's score</div>
+      <label title="The share of generations whose tries have a car ahead in the lane: cruising slower, slowing down, braking to a stop or standing (the others drive alone, for the limits and the lane). The exam always has one: a lap behind a car that stops a third of the way round and slows two thirds round">share of generations with a car ahead <input type="number" id="aiLeadShare" min="0" max="1" step="0.1"></label>
+      <label title="Off for each second it drives more than 5 km/h over the speed limit (the endless road's signs; on a course, the same rule from its bends)">− over the limit, a second <input type="number" id="aiPen_limit" min="0" max="200" step="1"></label>
+      <label title="Off for each metre it drives with a side over its lane's line (into the oncoming lane, or onto the shoulder)">− out of its lane, a metre <input type="number" id="aiPen_lane" min="0" max="50" step="0.5"></label>
+      <label title="Off for each second of harsh driving: braking or speeding up at more than 0.35 g, or more than 0.5 g in a bend">− harsh, a second <input type="number" id="aiPen_harsh" min="0" max="200" step="1"></label>
+      <label title="Off for each second it is less than 1 s behind the car ahead (at its speed): tailgating. Touching it ends the try, as going off does">− too close, a second <input type="number" id="aiPen_close" min="0" max="200" step="1"></label>
+      <div class="sub" style="margin-top:6px"><button id="aiUseTraf" title="The endless road's cars of this model (its traffic) drive with this network: its best. One network a model; a model without one has a simple scripted driver">Use for traffic</button> <span id="aiTrafSay"></span></div></div>`);
+  AI.el.querySelector('#aiStyle').addEventListener('change', e => { e.target.blur(); aiSetStyle(e.target.value); });
+  AI.el.querySelector('#aiLeadShare').addEventListener('change', e => { const v = +e.target.value; if (Number.isFinite(v) && v >= 0 && v <= 1) { AI_CFG.leadShare = v; aiKeepConfig(); } });
+  AI.el.querySelector('#aiUseTraf').addEventListener('click', e => { e.currentTarget.blur(); aiUseForTraffic(); });
+}
+
+// ---------- traffic on the endless road ----------
+const TRAF_MAX = 8, TRAF_EDGE = HALF - 22;
+const TRAF_PAINT = [0xeeeeee, 0x18191b, 0xa9afb6, 0x5a6068, 0x1d3f7a, 0x7d1d1d, 0x2c4a3b, 0xc4b08a, 0x3a6fa8, 0x6e5a48];
+const TRAF_AI = ['inputs', 'h', 'hb', 'kp', 'ks', 'nb', 'nIn', 'nOut', 'np', 'names', 'shows'];
+const TRAF_CFG = ['pace', 'lookTime', 'bearing', 'style', 'racingLine', 'lineW', 'onRoad'];
+const TRAF_CACHE = ['lineFor', 'lineKey', 'line', 'paceFor', 'paceKey', 'paceV', 'limFor', 'limV', 'roadFor', 'road', 'fieldPt', 'field', 's0path', 's0'];
+const TRAF = { same: 3, onc: 3, list: [], act: [], pool: new Map(), rnd: Math.random, pathF: null, pathR: null, me: null, brains: new Map(), lcV: null };
+{ const t = trkGet('carsim.traffic'); if (t) { TRAF.same = clamp(t.same | 0, 0, TRAF_MAX); TRAF.onc = clamp(t.onc | 0, 0, TRAF_MAX); } }
+// a whole car kept aside, the shape aiRvSwap swaps in (the rival's)
+function aiCarState(key, paint) {
+  const V = makeRoadVehicle(key); V.mpPaint = paint;                 // (its paint kept when its model loads)
+  setPaint(V, V.mpPaint, false); if (MODELS[V.key]) loadModel(V); V.vis.visible = false;
+  const c = { mass: V.mass, I: V.I.clone(), pos: new THREE.Vector3(), vel: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), steer: 0, throttle: 0, awd: V.awd, pIdx: V.pIdx, aids: car.aids, split: carSplit(V),
+    R: V.R, REST: V.REST, K: V.K, CB: V.CB, CR: V.CR, Iw: V.Iw, wheels: V.wheels, hull: V.hull, eng: { rpm: V.eng.idle, gear: 1, shiftT: 0, load: 0, cut: false, reverse: false, liftT: 9, lastPower: 0, popT: 0, tc: 1, sinceShift: 0 },
+    dmg: { front: 0, rear: 0, left: 0, right: 0, roof: 0, under: 0 }, hullC: new Uint8Array(V.hull.length), grace: 0, wrecked: false, isRival: true, rivalCtl: { throttle: 0, brake: 0, steer: 0, handbrake: false } };
+  return { key, V, c, keys: [...new Set([...Object.keys(car), ...Object.keys(c)])], VIS: V.vis, ENG: V.eng, P: V.pressures, box: V.box.slice(),
+    inp: { throttle: 0, brake: 0, steer: 0, handbrake: false }, f: [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0)], hc: 1, hook: null, rhook: null,
+    in: false, st: { i: -1, dist: 0, lat: 0 }, dAcc: 0 };
+}
+// ---- the drivers: one network a model ----
+// a network as the traffic keeps it ({ w, inputs, h, hb, kp, ks, nb, cfg }) made a driver, or null
+function trafBrainFrom(d, name) {
+  if (!d || !Array.isArray(d.inputs) || !d.inputs.length || !d.inputs.every(id => AI_INPUTS.some(q => q.id === id)) || !AI_SIZES.includes(d.h)) return null;
+  const inputs = AI_INPUTS.map(q => q.id).filter(id => d.inputs.includes(id)), hb = !!d.hb, sh = aiShape(inputs, hb, d.h), w = d.w;
+  if (!Array.isArray(w) && !(w instanceof Float32Array) || w.length !== sh.np || ![...w].every(Number.isFinite)) return null;
+  const names = [], shows = [];
+  for (const q of AI_INPUTS) if (inputs.includes(q.id)) q.names.forEach((nm, j) => { names.push(nm); shows.push(Array.isArray(q.show) ? q.show[j] : q.show); });
+  const c = d.cfg || {};
+  return { w: Float32Array.from(w), name: name ?? d.name ?? null, ai: { inputs, h: d.h, hb, kp: !!d.kp, ks: !!d.ks, nb: !!d.nb, ...sh, names, shows },
+    cfg: { pace: Number.isFinite(c.pace) ? c.pace : 1, lookTime: !!c.lookTime, bearing: Number.isFinite(c.bearing) ? c.bearing : AI_CFG.bearing, style: 'normal', racingLine: false, lineW: 0, onRoad: false } };
+}
+// this model's driver: the network set for it (Use for traffic), else its newest normal-driving training in this browser
+// (any course), else null (the scripted driver)
+function trafBrainOf(key) {
+  if (TRAF.brains.has(key)) return TRAF.brains.get(key);
+  let b = trafBrainFrom((trkGet('carsim.traffic.nets', {}) || {})[key]);
+  if (!b) {
+    const re = new RegExp(`^sandbuggy\\.ai\\..+\\.${key}\\.(\\d+)\\.(.+)$`); let at = -1;
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i), m = k && re.exec(k); if (!m) continue;
+      const tok = m[2].split('+'); if (!tok.includes('normal')) continue;
+      let d; try { d = JSON.parse(localStorage.getItem(k)); } catch (e) { continue; }
+      if (!d?.best || (d.bestAt || 0) <= at) continue;
+      const got = trafBrainFrom({ w: d.best, inputs: tok.filter(t => !['hb', 'kp', 'ks', 'nobrake', 'normal'].includes(t)), h: +m[1], hb: tok.includes('hb'), kp: tok.includes('kp'), ks: tok.includes('ks'), nb: tok.includes('nobrake') }, d.ident?.name || null);
+      if (got) { b = got; at = d.bestAt || 0; }
+    }
+  }
+  TRAF.brains.set(key, b);
+  return b;
+}
+// (what the scripted driver reads the road with: AI's own shape, normal driving's settings)
+TRAF.script = { ai: {}, cfg: { pace: 1, lookTime: false, bearing: AI_CFG.bearing, style: 'normal', racingLine: false, lineW: 0, onRoad: false } };
+for (const k of TRAF_AI) TRAF.script.ai[k] = AI[k];
+// the models the traffic is made of: those with a driver of their own, or all of them if none has one
+function trafKeys() {
+  const all = Object.keys(VEHICLE_LIST).filter(k => ROAD_CARS[k]), nets = all.filter(k => trafBrainOf(k));
+  return nets.length ? nets : all;
+}
+// ---- the ways: the road around ours, as a course for its cars (the oncoming: reversed), botPath's shape; roadS: each
+// point's index on the road ----
+function trafPath(rev) {
+  const E = END, a = E.sCar - 400, b = E.sCar + 600; endGrow(b + 2);
+  const n = b - a + 1, P = new Array(n), roadS = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const s = rev ? b - i : a + i, p = trafAt(s), sg = rev ? -1 : 1;
+    P[i] = { x: p.x, z: p.z, tx: p.tx * sg, tz: p.tz * sg, k: 0, v: 30, acc: 4.2, brk: 7.5, top: 50 }; roadS[i] = s;
+  }
+  const kr = new Float32Array(n), at = i => P[clamp(i, 0, n - 1)];
+  for (let i = 0; i < n; i++) { const p = at(i - 3), q = at(i + 3); kr[i] = Math.asin(clamp(p.tx * q.tz - p.tz * q.tx, -1, 1)) / 6; }
+  for (let i = 0; i < n; i++) { let s = 0; for (let j = -4; j <= 4; j++) s += kr[clamp(i + j, 0, n - 1)]; P[i].k = -s / 9; }
+  return { key: 'traffic', P, n, ds: 1, len: n, s0: 0, roadS, open: true, rev, a, b, cache: {} };
+}
+function trafPaths() {
+  if (!END.on || !TRAF.list.length) { TRAF.pathF = TRAF.pathR = null; return; }
+  const oF = TRAF.pathF, oR = TRAF.pathR;
+  TRAF.pathF = trafPath(false); TRAF.pathR = trafPath(true);
+  for (const T of TRAF.list) {                                         // (where each was on its way: the same point of the road)
+    const o = T.dir > 0 ? oF : oR, P = T.dir > 0 ? TRAF.pathF : TRAF.pathR;
+    if (!o || T.st.i < 0) { T.st.i = -1; continue; }
+    const s = o.roadS[clamp(T.st.i, 0, o.n - 1)], i = T.dir > 0 ? s - P.a : P.b - s;
+    T.st.i = i >= 0 && i < P.n ? i : -1;
+  }
+}
+// (a way's caches in AI's place, and back)
+function trafSwapCache(c) { for (const k of TRAF_CACHE) { const t = AI[k]; AI[k] = c[k]; c[k] = t; } }
+function trafSwapBrain(b) {
+  for (const k of TRAF_AI) { const t = AI[k]; AI[k] = b.ai[k]; b.ai[k] = t; }
+  for (const k of TRAF_CFG) { const t = AI_CFG[k]; AI_CFG[k] = b.cfg[k]; b.cfg[k] = t; }
+}
+// the cars as one deciding sees them: ours and the traffic's in the world, but itself
+function trafSnaps(T) {
+  const out = [];
+  if (T) out.push({ x: car.pos.x, z: car.pos.z, vx: car.vel.x, vz: car.vel.z });
+  for (const o of TRAF.act) if (o !== T) out.push({ x: o.c.pos.x, z: o.c.pos.z, vx: o.c.vel.x, vz: o.c.vel.z });
+  return out;
+}
+// ---- placing: a new car (from the pool of those left), its paint and cruising share from the road's dice ----
+function trafTake(key, dir) {
+  const r = TRAF.rnd, L = TRAF.pool.get(key), paint = TRAF_PAINT[Math.floor(r() * TRAF_PAINT.length)];
+  const T = L?.length ? L.pop() : Object.assign(aiCarState(key, paint), { name: ROAD_CARS[key].short || ROAD_CARS[key].name });
+  if (T.V.mpPaint !== paint) { T.V.mpPaint = paint; setPaint(T.V, paint, false); }
+  Object.assign(T, { dir, g: 0, v: 0, act: false, cr: 0.8 + r() * 0.17, bad: 0, slow: 0, dAcc: 0, touch: false, st: { i: -1, dist: 0, lat: 0 } });
+  T.V.vis.visible = false;
+  TRAF.list.push(T);
+  return T;
+}
+function trafDrop(T) {
+  if (T.act) trafLeave(T);
+  T.V.vis.visible = false;
+  let L = TRAF.pool.get(T.key); if (!L) TRAF.pool.set(T.key, L = []); L.push(T);
+}
+function trafClear() { for (const T of TRAF.list) trafDrop(T); TRAF.list.length = 0; TRAF.act.length = 0; TRAF.pathF = TRAF.pathR = null; }
+// the road's point s in the world: its middle, its direction (before its start: on along its first metre, straight)
+function trafAt(s) {
+  const E = END, i = clamp(Math.round(s), 1, E.X.length - 2), tx = E.X[i + 1] - E.X[i - 1], tz = E.Z[i + 1] - E.Z[i - 1], l = Math.hypot(tx, tz) || 1;
+  if (s < 0) { const ux = E.X[1] - E.X[0], uz = E.Z[1] - E.Z[0], ul = Math.hypot(ux, uz) || 1; return { x: E.X[0] + ux / ul * s - E.ox, z: E.Z[0] + uz / ul * s - E.oz, tx: ux / ul, tz: uz / ul }; }
+  const j = clamp(Math.round(s), 0, E.X.length - 1);
+  return { x: E.X[j] - E.ox, z: E.Z[j] - E.oz, tx: tx / l, tz: tz / l };
+}
+// may a car be in the world at the road's point g: within its built part (margin m more inside), on the ways' stretch
+// (with room for the look ahead), and not where the oncoming way ends (the road's start)
+function trafInZone(g, dir, m = 0) {
+  if (!TRAF.pathF || g < (dir > 0 ? 5 : -40) || g < TRAF.pathF.a + 110 || g > TRAF.pathF.b - 110) return false;
+  endGrow(Math.ceil(g) + 2); const p = trafAt(g), e = TRAF_EDGE - m;
+  return Math.abs(p.x) < e && Math.abs(p.z) < e;
+}
+// all of them afresh (a start, a new road, the counts set): the same way ahead of ours, the oncoming further on
+function trafReset() {
+  trafClear();
+  if (!END.on || MP.edit) return;
+  TRAF.rnd = endRng(END.seed + '/traffic'); TRAF.brains.clear();
+  const keys = trafKeys(), r = TRAF.rnd, pick = () => keys[Math.floor(r() * keys.length)];
+  let g = END.sCar + 45;
+  for (let k = 0; k < TRAF.same; k++) { const T = trafTake(pick(), 1); T.g = g; g += 90 + r() * 170; }
+  g = END.sCar + 170;
+  for (let k = 0; k < TRAF.onc; k++) { const T = trafTake(pick(), -1); T.g = g; g += 200 + r() * 400; }
+  for (const T of TRAF.list) T.v = T.cr * endLim(Math.round(T.g)) / 3.6;
+  trafPaths();
+}
+// the counts changed on the card (t+, t-, o+, o-): one more, or one fewer, of that way (the others stay where they are)
+function trafSet(code) {
+  const k = code[0] === 't' ? 'same' : 'onc', dir = k === 'same' ? 1 : -1;
+  TRAF[k] = clamp(TRAF[k] + (code[1] === '+' ? 1 : -1), 0, TRAF_MAX);
+  trkSet('carsim.traffic', { same: TRAF.same, onc: TRAF.onc });
+  if (!END.on) return;
+  const mine = TRAF.list.filter(T => T.dir === dir);
+  if (mine.length > TRAF[k]) { const T = mine.reduce((a, b) => Math.abs(a.g - END.sCar) > Math.abs(b.g - END.sCar) ? a : b); TRAF.list.splice(TRAF.list.indexOf(T), 1); trafDrop(T); }
+  else if (mine.length < TRAF[k]) { const keys = trafKeys(), T = trafTake(keys[Math.floor(TRAF.rnd() * keys.length)], dir); trafFar(T); if (!TRAF.pathF) trafPaths(); }
+}
+// out of sight ahead: the same way 450 m or more on, the oncoming 350 m or more (never in the world)
+function trafFar(T) {
+  let g = END.sCar + (T.dir > 0 ? 450 : 350) + TRAF.rnd() * 700;
+  for (let k = 0; k < 40 && TRAF.pathF && trafInZone(g, T.dir, -20); k++) g += 50;
+  T.g = g; T.v = T.cr * endLim(Math.round(g)) / 3.6; T.bad = T.slow = 0;
+}
+// out of the world: on along the road by itself, from where it was
+function trafLeave(T) {
+  T.act = false; T.V.vis.visible = false;
+  const i = TRAF.act.indexOf(T); if (i >= 0) TRAF.act.splice(i, 1);
+}
+// into the world at its road point, in its lane, at its speed (a gear to suit it): false if a car is in the way
+function trafEnter(T) {
+  const p = trafAt(T.g), hx = p.tx * T.dir, hz = p.tz * T.dir, x = p.x - hz * AI_LANE, z = p.z + hx * AI_LANE;   // (its lane: to the right of its way)
+  if ((car.pos.x - x) ** 2 + (car.pos.z - z) ** 2 < 15 * 15) return false;
+  for (const o of TRAF.act) if ((o.c.pos.x - x) ** 2 + (o.c.pos.z - z) ** 2 < 12 * 12) return false;
+  aiRvSwap(T);
+  try {
+    repairCar(); resetCar(x, z, Math.atan2(hx, hz));
+    for (const W of car.wheels) Object.assign(W, { omega: 0, spin: 0, t: car.REST, comp: 0, contact: false, sink: 0, slip: 0, slipSpeed: 0 });
+    Object.assign(car.eng, { gear: 1, rpm: ENG.idle, cut: false, shiftT: 0, reverse: false, load: 0, liftT: 9, tc: 1, sinceShift: 0, lastPower: 0, popT: 0 });
+    const v = T.v, om = v / car.R; car.vel.set(hx * v, 0, hz * v); car.throttle = 0; car.steer = 0;
+    for (const W of car.wheels) W.omega = om;
+    let gear = 1; while (gear < ENG.gears.length && om * ENG.gears[gear - 1] * ENG.fd * 60 / (2 * Math.PI) > ENG.limiter * 0.8) gear++;
+    Object.assign(car.eng, { gear, rpm: Math.max(ENG.idle, om * ENG.gears[gear - 1] * ENG.fd * 60 / (2 * Math.PI)) });
+    up.set(0, 1, 0); fwd.set(hx, 0, hz); down.set(0, -1, 0);
+    car.rivalCtl = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+  } finally { aiRvSwap(T); }
+  T.act = true; T.st = { i: -1, dist: 0, lat: 0 }; T.dAcc = AI_DT; T.bad = T.slow = 0; T.touch = false;
+  TRAF.act.push(T);
+  return true;
+}
+// the next car its way, ahead of it (in the world or not)
+function trafNext(T) {
+  let best = null, bd = Infinity;
+  for (const o of TRAF.list) if (o !== T && o.dir === T.dir) { const d = (o.g - T.g) * T.dir; if (d > 0 && d < bd) { bd = d; best = o; } }
+  return best ? { o: best, gap: bd } : null;
+}
+// one out of the world, a frame on: towards its share of the limit, no closer than 2 s to the next one its way
+function trafRoll(T, dt) {
+  let vt = T.cr * endLim(Math.max(0, Math.round(T.g))) / 3.6;
+  const nx = trafNext(T); if (nx && nx.gap - 6 < 15 + 2 * T.v) vt = Math.min(vt, nx.o.v * (nx.gap > 14 ? 1 : 0.5));
+  T.v = Math.max(0, T.v + clamp(vt - T.v, -4 * dt, 1.5 * dt));
+  T.g += T.dir * T.v * dt;
+}
+// ---- a car's decision: its network (or the scripted driver) in its place, on its way, seeing the others ----
+function trafDecide(T, snaps) {
+  const b = trafBrainOf(T.key), path = T.dir > 0 ? TRAF.pathF : TRAF.pathR; if (!path) return;
+  const kx = aiX.slice(), ky = aiY.slice(), kh = aiHid.slice(), ka = AI.applied.slice(), kl = AI.lastCtl, kw = AI.viewW, kn = AI.nAct, kk = AI.look.slice(), kr = AI.rayEnds.slice(), kL = aiLk.slice(), kD = aiLd.slice(), ko = AI.other, kb = AI.hbHeld, ks = AI.leadSeen;
+  const sb = b || TRAF.script;                                         // (the scripted driver: normal driving's lane and limits too)
+  aiRvSwap(T); AI_PATH = path; trafSwapCache(path.cache); trafSwapBrain(sb); TRAF.me = snaps; AI.other = null;
+  let c;
+  try { c = b ? aiAct(b.w, T.st, AI_DT, false) : trafScript(T); car.rivalCtl = { throttle: c.throttle, brake: c.brake, steer: c.steer, handbrake: !!c.handbrake }; }
+  finally {
+    TRAF.me = null; trafSwapBrain(sb); trafSwapCache(path.cache); AI_PATH = null; aiRvSwap(T);
+    aiX.set(kx); aiY.set(ky); aiHid.set(kh); AI.applied[0] = ka[0]; AI.applied[1] = ka[1]; AI.lastCtl = kl; AI.viewW = kw; AI.nAct = kn; AI.look = kk; AI.rayEnds = kr; aiLk.set(kL); aiLd.set(kD); AI.other = ko; AI.hbHeld = kb; AI.leadSeen = ks;
+  }
+}
+// a model with no network of its own: towards its lane 7 m or more ahead (pure pursuit), at the limit here and coming (slowing
+// at 2.5 m/s² for it), 2 s behind the car ahead
+function trafScript(T) {
+  const Pt = botPath(), n = Pt.n, bi = aiTrack(T.st, car.pos.x, car.pos.z), RL = aiLane(), lim = aiLimits();
+  const q = car.q, fx = 2 * (q.x * q.z + q.w * q.y), fz = 1 - 2 * (q.x * q.x + q.y * q.y), fl = Math.hypot(fx, fz) || 1, cx = fx / fl, cz = fz / fl;
+  const v = car.vel.x * cx + car.vel.z * cz, ld = Math.max(6, Math.abs(v) * 0.6), m = Math.min(n - 1, bi + Math.round(ld / Pt.ds));
+  const dx = RL.x[m] - car.pos.x, dz = RL.z[m] - car.pos.z, d = Math.hypot(dx, dz) || 1, sa = (cz * dx - cx * dz) / d;   // (+ to the left: steer's sign)
+  const lock = VEH.steerLock || 0.6, e = T.st.lat - RL.e[bi];                // (e: how far left of its lane's middle)
+  const steer = clamp((Math.atan(2 * 2.9 * sa / d) - 0.03 * e) / lerp(lock, lock * 0.33, clamp(Math.abs(v) / 24, 0, 1)), -1, 1);   // (the lock readInput gives at this speed)
+  let vt = lim[bi] * T.cr;
+  for (let k = 4; k < 150 && bi + k < n; k += 4) vt = Math.min(vt, Math.sqrt((lim[bi + k] * T.cr) ** 2 + 2 * 2.5 * k * Pt.ds));
+  const f = aiLeadFind(bi); if (f) vt = Math.min(vt, Math.max(0, f.v + (f.gap - 6 - 2 * Math.max(v, 0)) * 0.35));
+  const dv = vt - v;
+  return { throttle: dv > 0 ? clamp(dv * 0.35, 0, 1) : 0, brake: dv < -0.5 ? clamp(-dv * 0.25, 0, 1) : 0, steer, handbrake: false };
+}
+// ---- each frame (simulate): the cars out of the world move on, those that come into it are placed; the decisions every
+// AI_DT (as the networks were trained) and their controls ----
+function trafFrame(dt) {
+  if (!END.on || !TRAF.list.length || ed.on) return;
+  if (!TRAF.pathF) trafPaths();
+  for (const T of TRAF.list) if (!T.act) {
+    trafRoll(T, dt);
+    const d = T.g - END.sCar;
+    if (T.dir > 0 ? d < -300 || d > 2500 : d < -200) trafFar(T);       // (far behind, or the oncoming passed: on again ahead)
+    else if (trafInZone(T.g, T.dir)) trafEnter(T);
+  }
+  if (!TRAF.act.length) return;
+  const all = trafSnaps(null);
+  for (const T of TRAF.act) {
+    T.dAcc += dt;
+    if (T.dAcc >= AI_DT) {
+      T.dAcc = Math.min(T.dAcc - AI_DT, AI_DT);
+      const k = TRAF.act.indexOf(T), snaps = [{ x: car.pos.x, z: car.pos.z, vx: car.vel.x, vz: car.vel.z }, ...all.filter((_, j) => j !== k)];
+      trafDecide(T, snaps);
+    }
+    aiRvSwap(T); try { readInput(dt); } finally { aiRvSwap(T); }
+  }
+}
+// a physics step of each car in the world, then their touches: with ours, with each other (ccSolve, as the bots')
+function trafSub(dt) {
+  for (const T of TRAF.act) { aiRvSwap(T); try { stepCar(dt); collideGates(dt); } finally { aiRvSwap(T); } }
+  if (rp.on) return;
+  for (let i = 0; i < TRAF.act.length; i++) {
+    const T = TRAF.act[i]; trafTouchOurs(T);
+    for (let j = i + 1; j < TRAF.act.length; j++) trafTouch(T, TRAF.act[j]);
+  }
+}
+const trafBody = (o, T) => { const b = T.c, qb = b.q, [hw, zF, zR] = T.box; return ccBody(o, b.pos.x, b.pos.z, 2 * (qb.x * qb.z + qb.w * qb.y), 1 - 2 * (qb.x * qb.x + qb.y * qb.y), hw, zF, zR, b.vel.x, b.vel.z, b.w.y, b.mass, b.I.y); };
+const trafBack = (o, T) => { const b = T.c; b.vel.x = o.vx; b.vel.z = o.vz; b.w.y = o.wy; b.pos.x += o.dx; b.pos.z += o.dz; };
+// (a dent in T, struck at H from the other side: n from it toward T)
+function trafDent(T, H, nx, nz) {
+  const b = T.c, qb = b.q, fx = 2 * (qb.x * qb.z + qb.w * qb.y), fz = 1 - 2 * (qb.x * qb.x + qb.y * qb.y), fl = Math.hypot(fx, fz) || 1;
+  aiRvSwap(T); try { aiCarDent(nx, nz, ((H.cx - b.pos.x) * fx + (H.cz - b.pos.z) * fz) / fl, H.vn); } finally { aiRvSwap(T); }
+}
+function trafTouchOurs(T) {
+  const b = T.c; if (Math.abs(car.pos.y - b.pos.y) > 1.6 || (car.pos.x - b.pos.x) ** 2 + (car.pos.z - b.pos.z) ** 2 > 100) { T.touch = false; return; }
+  const A = ccOurs(CC.a), O = trafBody(CC.b, T), H = ccSolve(A, O);
+  if (!H) { T.touch = false; return; }
+  ccOursBack(A); trafBack(O, T);
+  if (ccOurHit(H, `the ${T.name}`)) trafDent(T, H, -H.nx, -H.nz);
+  if (H.vn > 0.3 && !T.touch && END.run && !END.run.over) END.run.hits = (END.run.hits || 0) + 1;
+  T.touch = true;
+}
+function trafTouch(T, U) {
+  const a = T.c, b = U.c; if (Math.abs(a.pos.y - b.pos.y) > 1.6 || (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2 > 100) return;
+  const A = trafBody(CC.a, T), O = trafBody(CC.b, U), H = ccSolve(A, O); if (!H) return;
+  trafBack(A, T); trafBack(O, U);
+  if (H.vn > 1.5) { trafDent(T, H, H.nx, H.nz); trafDent(U, H, -H.nx, -H.nz); }
+}
+// after the frame's steps: where each is along its way; one in trouble (wrecked, over, off the road for 3 s, standing for
+// 20 s with nothing in front) goes, and comes again out of sight ahead; one leaving the world goes on by itself
+function trafLate(dt) {
+  if (!END.on || !TRAF.act.length) return;
+  for (const T of TRAF.act.slice()) {
+    const path = T.dir > 0 ? TRAF.pathF : TRAF.pathR; if (!path) continue;
+    T.c.grace = Math.max(0, T.c.grace - dt);
+    AI_PATH = path; try { aiTrack(T.st, T.c.pos.x, T.c.pos.z); } finally { AI_PATH = null; }
+    T.g = path.roadS[T.st.i]; const fw = T.f[1]; T.v = Math.max(0, T.c.vel.x * fw.x + T.c.vel.z * fw.z);
+    const trouble = T.c.wrecked || T.f[0].y < 0.3 || Math.abs(T.st.lat + AI_LANE) > 7;
+    T.bad = trouble ? T.bad + dt : 0;
+    T.slow = T.v < 0.5 && !T.c.rivalCtl.brake ? T.slow + dt : T.v < 0.5 ? T.slow + dt * 0.25 : 0;
+    if (T.bad > 3 || T.slow > 20) { trafLeave(T); trafFar(T); }
+    else if (!trafInZone(T.g, T.dir, -8)) trafLeave(T);
+  }
+}
+// the world moved (endShift): those in it with it
+function trafShift(dx, dz) { for (const T of TRAF.act) { T.c.pos.x -= dx; T.c.pos.z -= dz; } }
+// ours put back on the road (R): any car where it lands goes on, out of sight
+function trafClearNear() { for (const T of TRAF.act.slice()) if ((T.c.pos.x - car.pos.x) ** 2 + (T.c.pos.z - car.pos.z) ** 2 < 30 * 30) { trafLeave(T); trafFar(T); } }
+// each frame (before ours: the sun follows ours): their bodies where their states are; the lab's car ahead
+function trafSync() {
+  for (const T of TRAF.list) {
+    const show = T.act && END.on && !rp.on && !ed.on;
+    if (T.V.vis.visible !== show) T.V.vis.visible = show;
+    if (show) { aiRvSwap(T); try { syncVisual(); } finally { aiRvSwap(T); } }
+  }
+  aiLcDraw();
+}
+// their wheels' smoke and dust (wheelFx), as ours
+function trafFx(dt) { for (const T of TRAF.act) if (camera.position.distanceToSquared(T.c.pos) < FX_FAR2) emitFromWheels(dt, T.c); }
+// the lab's car ahead, drawn while it trains (the tab's try)
+function aiLcDraw() {
+  if (AI_WK) return;
+  const L = AI.training && AI.ep?.lc ? AI.ep.lc : null;
+  if (!L) { if (TRAF.lcV) TRAF.lcV.vis.visible = false; return; }
+  if (!TRAF.lcV) { const key = VEH.key !== 'arteonr' ? 'arteonr' : 'x5m'; TRAF.lcV = makeRoadVehicle(key); TRAF.lcV.mpPaint = 0x8f969e; setPaint(TRAF.lcV, 0x8f969e, false); if (MODELS[key]) loadModel(TRAF.lcV); }
+  const V = TRAF.lcV, tRest = V.REST - V.mass * 9.81 / 4 / V.K, lift = V.R - V.wheels[0].hp.y + tRest;
+  V.vis.visible = true; V.vis.position.set(L.x, L.y + lift, L.z); V.vis.rotation.set(0, Math.atan2(L.fx, L.fz), 0);
+  for (const W of V.wheels) { W.holder.position.set(W.hp.x, W.hp.y - tRest, W.hp.z); W.spinner.rotation.x += L.v / V.R / 60; }
+}
+// ---- the road's card: the counts, who drives them, the touches; the minimap's dots ----
+function trafRow() {
+  const nets = Object.keys(VEHICLE_LIST).filter(k => ROAD_CARS[k] && trafBrainOf(k)), b = (c, t) => `<button type="button" data-end="${c}" style="padding:0 7px">${t}</button>`;
+  const hits = END.run?.hits || 0;
+  return `<div class="row" style="font-size:12px;margin-top:4px;align-items:center"><span>traffic</span><span style="white-space:pre">${b('t-', '−')} ${String(TRAF.same).padStart(1)} ahead ${b('t+', '+')}  ${b('o-', '−')} ${TRAF.onc} oncoming ${b('o+', '+')}</span></div>`
+    + `<div style="font-size:11px;opacity:.8;max-width:260px">${!TRAF.same && !TRAF.onc ? 'no traffic' : nets.length ? `driven by their own networks: ${nets.map(k => mpEsc(ROAD_CARS[k].short || ROAD_CARS[k].name)).join(', ')}` : 'no car has a normal-driving network yet: a simple driver drives them (the lab: driving normal, then Use for traffic)'}</div>`
+    + `<div class="row" style="font-size:12px${hits ? ';color:#ffb27a' : ''}"><span style="white-space:pre">contacts ${String(hits).padStart(3)}</span></div>`;
+}
+function trafMap(c) {
+  const E = END;
+  for (const T of TRAF.list) {
+    let x, z;
+    if (T.act) { x = T.c.pos.x; z = T.c.pos.z; }
+    else { if (Math.abs(T.g - E.sCar) > 400) continue; const p = trafAt(T.g); x = p.x - p.tz * T.dir * AI_LANE; z = p.z + p.tx * T.dir * AI_LANE; }
+    const [mx, my] = mapXY(x, z); if (mx < 0 || my < 0 || mx > mapCv.width || my > mapCv.height) continue;
+    c.fillStyle = T.dir > 0 ? '#e9edf1' : '#ffcf5a'; c.beginPath(); c.arc(mx, my, 5, 0, TAU); c.fill();
+  }
+}
+// what the simulator module's state() says of it: the counts, and each car in the world (its model, its way, how far
+// along the road from ours, its speed, whether a network drives it)
+function trafState() {
+  return { same: TRAF.same, oncoming: TRAF.onc, cars: TRAF.act.map(T => ({ car: T.key, way: T.dir > 0 ? 'same' : 'oncoming', gap: Math.round(T.g - END.sCar), speed: Math.round(T.v * 36) / 10, net: !!trafBrainOf(T.key) })) };
+}
+
 // ---- a network's configuration and history (#351)
 const AI_CFG_LOCAL = ['cores', 'draw', 'ped3d', 'speed'];             // this machine's, not the network's
 const AI_PAST_MAX = 16, AI_PAST_PTS = 300;                             // circuits kept before this one; their charts' points
@@ -9912,7 +10499,7 @@ function aiShow() {
     kpi('Generation', AI.gen, AI.training ? (AI.gens ? `training, to ${AI.genEnd}` : 'training') : AI.stopWhy ? 'stopped' : AI.gen ? 'paused' : 'not trained', `${AI_CFG.pop} tries a generation, then an exam: a lap from the start`)
     + kpi('Best', AI.bestFit < 0 ? '—' : AI.bestLap != null ? sec(AI.bestLap) : `${pct(AI.bestFit)}<span class="u">%</span>`, AI.bestFit < 0 ? 'nothing yet' : AI.bestLap != null ? 'a full lap' : `${Math.round(AI.bestFit)} of ${Math.round(len)} m`, 'The best exam so far: its lap time, or how far round it got')
     + kpi('Last exam', !L ? '—' : L.why === 'lap' && L.lap != null ? sec(L.lap) : `${L.at}<span class="u">m</span>`, AI.bestLap != null && AI.sinceBest ? `${AI.sinceBest} since the best` : L ? (L.why === 'lap' ? 'a lap' : 'stopped there') : '', 'The latest generation\'s exam, and how long since the best got better');
-  AI.el.querySelector('#aiStat').innerHTML = `<div class="ln">${AI.training ? `<b>${AI.exam ? `Exam: a ${AI_CFG.flying ? 'flying ' : ''}lap from the start` : AI.par ? `Tries ${AI_POOL.gen ? AI_CFG.pop - AI_POOL.gen.left : 0} of ${AI_CFG.pop}${AI.from != null ? ` from ${Math.round(AI.from)} m` : ''} · ${aiPoolOk() + 1} of ${Math.min(AI_CFG.cores, aiCoresMax())} cores${AI_POOL.exams.size ? ` · ${AI_POOL.exams.size} exam${AI_POOL.exams.size > 1 ? 's' : ''} under way` : ''}${AI_POOL.err ? ` · a core was dropped: ${AI_POOL.err}` : ''}` : `Try ${AI.ci + 1} of ${AI_CFG.pop}${AI.cands && AI.from != null ? ` from ${Math.round(AI.from)} m` : ''}${AI.cands && AI.scen ? ` · rival ${AI_RV_KINDS[AI.scen.kind]}` : ''}`}${AI.examSolo ? ' · the race with the rival' : ''}</b>` : AI.drive ? `<b>${AI.race ? 'Racing' : 'Driving'} its best</b>` : AI.stopWhy ? aiStopLine() : best === 'nothing yet' ? 'Train it: it starts knowing nothing' : AI.big ? `Best: ${AI.bestLap != null ? fmt(AI.bestLap) : best}${AI.sinceBest ? ` <span style="opacity:.7">(${AI.sinceBest} generation${AI.sinceBest > 1 ? 's' : ''} ago${AI.stopAfter ? `; training stops at ${AI.stopAfter}` : ''})</span>` : ''}` : `Best: ${best}`}</div>${L ? `<div class="ln dim">Last exam: ${L.why === 'lap' ? 'a lap' : L.at + ' m'}${L.offM ? ` · ${L.offM} m off the road` : ''}${L.dmg ? ` · damage ${L.dmg} %` : ''}${L.wrecked ? ' · wrecked' : ''}${L.kmh ? ` · ${L.kmh} km/h` : ''}${L.swing ? ` · ${L.swing} swings` : ''}${L.hb ? ` · handbrake ${L.hb} s` : ''}${L.hbHeld ? ` · handbrake held back ${L.hbHeld} s` : ''}${L.extra ? ` · ${L.extra} m extra path` : ''}${L.pen ? ` · ${L.pen > 0 ? '−' + L.pen : '+' + -L.pen}` : ''}</div>${AI.lastExamRace ? `<div class="ln dim">${aiRaceLine(AI.lastExamRace).slice(4)}</div>` : ''}` : ''}`;
+  AI.el.querySelector('#aiStat').innerHTML = `<div class="ln">${AI.training ? `<b>${AI.exam ? `Exam: a ${AI_CFG.flying ? 'flying ' : ''}lap from the start` : AI.par ? `Tries ${AI_POOL.gen ? AI_CFG.pop - AI_POOL.gen.left : 0} of ${AI_CFG.pop}${AI.from != null ? ` from ${Math.round(AI.from)} m` : ''} · ${aiPoolOk() + 1} of ${Math.min(AI_CFG.cores, aiCoresMax())} cores${AI_POOL.exams.size ? ` · ${AI_POOL.exams.size} exam${AI_POOL.exams.size > 1 ? 's' : ''} under way` : ''}${AI_POOL.err ? ` · a core was dropped: ${AI_POOL.err}` : ''}` : `Try ${AI.ci + 1} of ${AI_CFG.pop}${AI.cands && AI.from != null ? ` from ${Math.round(AI.from)} m` : ''}${AI.cands && AI.scen ? (AI.scen.lc ? ` · a car ahead: ${AI.scen.lc.kind}` : ` · rival ${AI_RV_KINDS[AI.scen.kind]}`) : ''}`}${AI.examSolo ? ' · the race with the rival' : ''}</b>` : AI.drive ? `<b>${AI.race ? 'Racing' : 'Driving'} its best</b>` : AI.stopWhy ? aiStopLine() : best === 'nothing yet' ? 'Train it: it starts knowing nothing' : AI.big ? `Best: ${AI.bestLap != null ? fmt(AI.bestLap) : best}${AI.sinceBest ? ` <span style="opacity:.7">(${AI.sinceBest} generation${AI.sinceBest > 1 ? 's' : ''} ago${AI.stopAfter ? `; training stops at ${AI.stopAfter}` : ''})</span>` : ''}` : `Best: ${best}`}</div>${L ? `<div class="ln dim">Last exam: ${L.why === 'lap' ? 'a lap' : L.at + ' m'}${L.offM ? ` · ${L.offM} m off the road` : ''}${L.dmg ? ` · damage ${L.dmg} %` : ''}${L.wrecked ? ' · wrecked' : ''}${L.kmh ? ` · ${L.kmh} km/h` : ''}${L.swing ? ` · ${L.swing} swings` : ''}${L.hb ? ` · handbrake ${L.hb} s` : ''}${L.hbHeld ? ` · handbrake held back ${L.hbHeld} s` : ''}${L.extra ? ` · ${L.extra} m extra path` : ''}${L.pen ? ` · ${L.pen > 0 ? '−' + L.pen : '+' + -L.pen}` : ''}</div>${AI.lastExamRace ? `<div class="ln dim">${aiRaceLine(AI.lastExamRace).slice(4)}</div>` : ''}` : ''}`;
   AI.el.querySelectorAll('#aiStat .ln').forEach(n => { n.title = n.textContent; });   // (each a line, cut short: all of it on hover)
   AI.el.querySelector('#aiTrain').textContent = AI.training ? 'Pause' : AI.gen ? 'Train more' : 'Train';
   AI.el.querySelector('#aiTrain').classList.toggle('on', AI.training);
@@ -9926,7 +10513,7 @@ function aiShow() {
   AI.el.querySelector('#aiDrive').disabled = AI.bestFit < 0;
   AI.el.querySelector('#aiBack').disabled = !AI.best;
   AI.el.querySelector('#aiSaveF').disabled = AI.el.querySelector('#aiSaveS').disabled = !AI.gen;
-  aiChartsDraw(); aiMapShow();
+  aiChartsDraw(); aiMapShow(); aiNormShow();
   { const lb = AI.el.querySelector('#aiLapsBox'); lb.style.display = AI.training ? 'none' : ''; if (!AI.training && lb.open) aiLapsShow(); }   // (not while it trains)
 }
 // the charts, over the generations: a line each, the value under the pointer
@@ -10294,6 +10881,7 @@ setTimeout(() => {
   Object.assign(window.__sim, { scenery: SCN, buildScenery, GRASS });   // (#376)
   Object.assign(window.__sim, { endless: { start: endStart, leave: endLeave, restart: endRestart, END, dist: endDist, best: endBest, lim: endLim, bendAhead: endBendAhead, state: endState } });   // (#380)
   Object.assign(window.__sim, { wheelGraph: WG, wgShow, wgDraw });   // (#381)
+  Object.assign(window.__sim, { traffic: { TRAF, reset: trafReset, set: trafSet, state: trafState, brainOf: trafBrainOf, useNet: aiUseForTraffic }, aiSetStyle, aiLimits, aiLane, aiLeadFind });   // (#383)
   Object.assign(window.__sim, { sound: { muted: () => muted, set: setMuted } });   // (the rail's Sound, the room's page; #343)
   Object.assign(window.__sim, { aiFollow, aiFollowing, aiMyLap, aiKeepLap, aiLapClean, aiLapProfile, aiMapCmp });   // (a lap to follow, #340)
   Object.assign(window.__sim, { setup: SETUP });

@@ -124,6 +124,9 @@ The lap clock starts as the car crosses the start line (gate 0), and a lap count
 | `g` | 2 | acceleration in g, forward and sideways |
 | `tilt` | 2 | roll and pitch |
 | `rival` | 4 | another car, in the lab's races (0 here) |
+| `lead` | 4 | the nearest car ahead in its lane, within 100 m along the road: how near (1 touching, 0 at 100 m or none), how much faster we go than it (m/s ÷ 10), the headway (1 at 0 s, 0 at 3 s or more) and the time to reach it at that closing speed (1 at 0 s, 0 at 5 s or more); 0 when there is none (the endless road's traffic, below) |
+
+A network trained for normal driving (below) reads `line…` and `offset` from the right lane's middle (2.25 m right of the road's) and `pace`, `ahead` from the speed limits instead.
 
 The road's heights (`bank…`, `climb…`) are the road's as built, a bridge's deck where the course goes over one: the ruts a car leaves in earth don't move them. "That far ahead" is along the course from where the car is, as for the line.
 
@@ -160,26 +163,36 @@ const { network, bestLap } = sim.train(100, { hidden: 8 });
 console.log(bestLap, sim.exam(network).time);
 ```
 
+### Normal driving
+
+The lab trains a network to race by default. With the setting `style: 'normal'` it trains one to drive as people do on a road: in the right lane (its `line…` and `offset` are the lane's), at the speed limits (its `pace` and `ahead` are the limit less its speed: the endless road's rule, from the course's bends), and behind the car ahead, braking for it (give it the input `lead`). In a share of each generation's tries (`leadShare`, 0.6) a car ahead cruises slower, slows down, brakes to a stop or stands in the lane; the exam is a lap behind one that stops a third of the way round and slows two thirds round. Touching it ends a try as going off does, and the score loses so many metres a second over the limit (`sim.raw.aiPen.limit`), a metre out of its lane (`lane`), a second of harsh braking, speeding up or cornering (`harsh`) and a second closer than 1 s behind it (`close`). A normal training is another than the racing one for the same car, course and shape.
+
+```js
+const { network } = sim.train(300, { hidden: 8, inputs: ['speed', 'line6', 'line15', 'line30', 'offset', 'yaw', 'pace', 'ahead', 'lead'], settings: { style: 'normal', rolling: true } });
+```
+
 ### The endless road
 
 `createSim({ car, endless: 'k3f9a' })` puts the car on a road that never ends instead of a course: one road from that seed (the same seed, the same road), bends of 25 to 260 m radius and straights through the countryside, paved, with no laps and no gates. It is built ahead of the car as it drives: the world stays 400 m square around the car, and moves with it 16 m at a time, so the car's `x`, `z` stay within about 20 m of 0, 0, and `state().endless.origin` is where the world's 0, 0 is on the road's own map. `sim.course()` is the stretch of road around the car (120 m behind, 450 ahead), and the networks' inputs read it as they read a course.
 
-`state().endless` is `{ road, distance, over, origin, limit, speeding, bend }`: `distance` the metres driven along the road since the start (or since the car was put back on it), `over` what ended the run (`wrecked`, `stuck`), else `null`. The road has a normal road's speed limits, posted on signs (30, 50, 70, 90 or 110 km/h: what each bend allows at an easy 4 m/s² across, posted far enough before it to slow down at 3 m/s²): `limit` is the one here, `speeding` the seconds this run spent more than 5 km/h over it, and `bend` the next tight bend (radius under 80 m) within 300 m, `{ in, dir, radius }` (`in`: metres to it, 0 in it; `dir`: `left` or `right`), else `null`. Nothing holds the car to the limit: it is the test of a careful driver.
+`state().endless` is `{ road, distance, over, origin, limit, speeding, contacts, bend, traffic }`: `distance` the metres driven along the road since the start (or since the car was put back on it), `over` what ended the run (`wrecked`, `stuck`), else `null`. The road has a normal road's speed limits, posted on signs (30, 50, 70, 90 or 110 km/h: what each bend allows at an easy 4 m/s² across, posted far enough before it to slow down at 3 m/s²): `limit` is the one here, `speeding` the seconds this run spent more than 5 km/h over it, and `bend` the next tight bend (radius under 80 m) within 300 m, `{ in, dir, radius }` (`in`: metres to it, 0 in it; `dir`: `left` or `right`), else `null`. Nothing holds the car to the limit: it is the test of a careful driver.
 
-`sim.endlessRun(network, { km = 10 })` is the test of a network on a road it has never seen: at the wheel from the road's start until it has gone `km` km, is wrecked, or makes no headway for 20 s. It returns `{ km, seconds, kmh, why, speeding, network }` (`why`: `km`, `wrecked` or `stuck`; `speeding`: seconds over the limit); the same network on the same road gives the same distance. (`sim.train` and `sim.exam` are a course's: they refuse on it.)
+The road can have traffic: `createSim({ car, endless, traffic: { same, oncoming, nets } })`, so many cars (0 to 8 each, none by default) going the same way as ours, in the right lane, and the other way, in the other lane. Each is a whole car with the physics, driven by its model's network in `nets` (`{ x5m: network, ... }`: a normal-driving one, as `sim.train` gives with `style: 'normal'`) or, for a model with none, by a plain scripted driver; they keep to their lanes and the limits, brake for the car ahead (ours too), and touch and dent ours and each other as cars do. Only those within the 400 m world are driven; the others go on along the road by themselves until they come into it. The same road and the same counts give the same traffic. `traffic` in the state is `{ same, oncoming, cars: [{ car, way, gap, speed, net }] }` for the cars in the world (`way`: `same` or `oncoming`; `gap`: metres along the road from ours; `speed` in km/h; `net`: driven by a network), and `contacts` counts this run's touches with them.
+
+`sim.endlessRun(network, { km = 10 })` is the test of a network on a road it has never seen: at the wheel from the road's start until it has gone `km` km, is wrecked, or makes no headway for 20 s. It returns `{ km, seconds, kmh, why, speeding, contacts, network }` (`why`: `km`, `wrecked` or `stuck`; `speeding`: seconds over the limit; `contacts`: touches with the traffic); the same network on the same road gives the same distance. (`sim.train` and `sim.exam` are a course's: they refuse on it.)
 
 ```js
 const sim = await createSim({ car: 'rs6', endless: 'k3f9a' });
 console.log(sim.endlessRun(net, { km: 20 }));   // { km: 20.001, seconds: 610.5, kmh: 117.9, why: 'km', speeding: 212.4, ... }
 ```
 
-In the game, the sim's rail has **Endless road** (in a race room, outside races): the same road from a seed, and the TNN lab's **Drive it** drives the lab's network on it.
+In the game, the sim's rail has **Endless road** (in a race room, outside races): the same road from a seed, and the TNN lab's **Drive it** drives the lab's network on it. Its card (a click on the distance) sets the traffic; the TNN lab's **Use for traffic** (with driving: normal) makes the network the one its car's model drives with there.
 
 ### Everything else
 
 `sim.raw` is the engine's own handle, what the game's page has as `window.__sim`: the car's body, the ground's grids, the lab's own state and settings (`sim.raw.ai`, `sim.raw.aiCfg`). Nothing about it is promised from one build to the next.
 
-What the module leaves out: the picture (nothing is drawn), the sound, the detailed car models, other cars (bots, races, the lab's rival) and the course editor.
+What the module leaves out: the picture (nothing is drawn), the sound, the detailed car models, other cars on a course (bots, races, the lab's rival: the endless road's traffic is there) and the course editor.
 
 ## 2. The agent bridge
 

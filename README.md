@@ -678,6 +678,47 @@ seeing it) and the others' cars and the room's ghost aren't drawn.
   the same road, the same run, to the digit. Saved networks run on a road of 3 km: the RS 6's figure-8 one (no hidden
   layer) went 54 km without a mistake; the X7 Sprint's best (16 hidden units, 33.3 s on Sprint) was wrecked after 0.9 km.
 
+## Normal driving and traffic (#383)
+
+The TNN lab trains a network to race round a course. **Driving: normal** (the Training group's select; `AI_CFG.style`) trains
+one to drive as people do on a road, for the endless road's traffic. A normal training is another than the racing one for the
+same car, course and shape (its key ends `+normal`), and a saved network keeps its style with its settings.
+
+- **Its line is the right lane**: the course's centre 2.25 m to the right (`aiLane`: lanes of 4.5 m on a 12 m road), in place
+  of the racing line: its `line…` inputs and `offset` read it. **Its pace notes are the speed limits** (`aiLimits`): on the
+  endless road its signs (`endLim`), on a course the same rule from the course's own bends (`aiLimitsLoop`: what a bend
+  allows at 4 m/s² across, rounded down to 20, 30, 50, 70, 90 or 110 km/h, posted early enough to slow at 3 m/s²), so a
+  network trained on a circuit meets the same limits on the road. `pace` and `ahead` are the limit less its speed.
+- **The car ahead** is a new input, `lead` (4 numbers): the nearest car in its lane within 100 m along the road, how near it is,
+  how much faster we go than it, the headway and the time to reach it (`aiLeadFind`: any car within 2.8 m across of the line
+  it follows; the oncoming lane's are not in its lane).
+- **A car ahead in the tries**: in a share of each generation's tries (`leadShare`, 0.6) a car stands or drives in the lane
+  ahead (`aiLeadScen`): cruising at 55 to 95 % of the limits, slowing to a quarter or a half of them, braking to a stop at
+  3 to 8 m/s² (to stay, or to go on after a few seconds), or standing 40 to 140 m on. It is kinematic (no physics, the same
+  on every core: its dice go with the job) and drawn in the lab while it trains. Touching it ends the try (`crash`, as going
+  off). The exam is a lap behind one that starts 40 m ahead, drives at 0.9 of the limits, stops hard (6 m/s², 3 s) a third
+  of the way round and slows to 0.4 of them two thirds round, every lap (`aiLeadExam`).
+- **What a careful driver doesn't do costs** (Inputs, outputs and penalties → Normal driving): a second more than 5 km/h over
+  the limit (15 m), a metre with a side over its lane's line (1), a second of harsh g (braking or speeding up over 0.35 g,
+  over 0.5 g in a bend: 5), a second less than 1 s behind the car ahead (10). The last exam's are under the status line.
+- **Use for traffic** (the same card) makes the network its car's model's driver on the endless road (`carsim.traffic.nets`,
+  one a model); a model without one takes its newest normal training in this browser, if any.
+
+**Traffic on the endless road.** The road's card (a click on the distance) sets how many cars go the same way as ours and how
+many come the other way (0 to 8 each; 3 and 3 to begin with, kept in this browser; ours then starts in the right lane). Each
+is a whole car with the physics (the rival's shape, `aiCarState`, swapped in by `aiRvSwap` for its steps and decisions),
+driven by its model's normal-driving network every 1/60 s, as trained, or, while no model has one, by a plain scripted driver
+(pure pursuit of its lane, the limits, 2 s behind the car ahead); with networks, the traffic is made of the models that have
+one. Each car reads its way along the road (`TRAF.pathF`, the oncoming `TRAF.pathR`: the road reversed, 400 m behind ours
+to 600 m ahead) as a network reads a course: `botPath` gives it (`AI_PATH`) while it decides. Only the cars within the
+built world are driven (it is 400 m square); the others go on along the road by themselves (their place on the road and
+their speed, 2 s apart) until they come into it, and one that falls far behind, or an oncoming one that has passed, comes
+again out of sight ahead. A car wrecked, upside down or off the road for 3 s, or standing for 20 s, goes the same way. They
+touch ours and each other through `ccSolve` and dent as the bots do; the opened card counts this run's contacts, and the
+minimap has them as dots (white the same way, yellow oncoming). The same road gives the same traffic (`endRng` of the seed).
+In code: `createSim({ endless, traffic: { same, oncoming, nets } })`, `state().endless.traffic`, `endlessRun`'s `contacts`.
+With all 16 the physics costs about half a millisecond more a frame.
+
 ## The simulator for code and agents (#355)
 
 `/developers` (and the same text as markdown for agents, `/developers.md`: both are `docs/simulator.md`, with the
@@ -1008,7 +1049,7 @@ browser ─ /race/[room] (React) ──postMessage── iframe /sim/index.html?
   `public/sim/index.html`, `public/sim/engine.js` and `public/sim/models/*.glb.gz`, with three.js
   0.160 served from `public/sim/vendor` instead of a CDN. Its multiplayer hooks are in one block
   (`MULTIPLAYER` in `engine.js`); `scripts/patches/` re-applies them to a new drop of the sim:
-  `node scripts/extract-engine.mjs new.html /tmp/x && python3 scripts/patches/mp-hooks.py /tmp/x/engine.js scripts/patches/mp-block.js && python3 scripts/patches/track-shape.py /tmp/x && python3 scripts/patches/gates.py /tmp/x && python3 scripts/patches/cameras.py /tmp/x && python3 scripts/patches/maps.py /tmp/x && python3 scripts/patches/road-level.py /tmp/x && python3 scripts/patches/damage.py /tmp/x && python3 scripts/patches/freelook.py /tmp/x && python3 scripts/patches/glass.py /tmp/x && python3 scripts/patches/weather.py /tmp/x && python3 scripts/patches/cars.py /tmp/x && python3 scripts/patches/even.py /tmp/x && python3 scripts/patches/bridges.py /tmp/x && python3 scripts/patches/grade.py /tmp/x && python3 scripts/patches/skids.py /tmp/x && python3 scripts/patches/grounds.py /tmp/x && python3 scripts/patches/autopilot.py /tmp/x && python3 scripts/patches/pause.py /tmp/x && python3 scripts/patches/circuits.py /tmp/x && python3 scripts/patches/contacts.py /tmp/x && python3 scripts/patches/bridge.py /tmp/x && python3 scripts/patches/lab-stops.py /tmp/x && python3 scripts/patches/tires.py /tmp/x && python3 scripts/patches/live.py /tmp/x && python3 scripts/patches/tracks.py /tmp/x && python3 scripts/patches/setup.py /tmp/x && python3 scripts/patches/net-laps.py /tmp/x && python3 scripts/patches/preview.py /tmp/x && python3 scripts/patches/keep.py /tmp/x && python3 scripts/patches/follow.py /tmp/x && python3 scripts/patches/sound.py /tmp/x && python3 scripts/patches/watch.py /tmp/x && python3 scripts/patches/net-save.py /tmp/x && python3 scripts/patches/hud.py /tmp/x && python3 scripts/patches/sees.py /tmp/x && python3 scripts/patches/smoke.py /tmp/x && python3 scripts/patches/cards.py /tmp/x && python3 scripts/patches/nosand.py /tmp/x && python3 scripts/patches/nobuggy.py /tmp/x && python3 scripts/patches/scenery.py /tmp/x && python3 scripts/patches/wheel.py /tmp/x && python3 scripts/patches/road-ahead.py /tmp/x && python3 scripts/patches/endless.py /tmp/x && python3 scripts/patches/look-marks.py /tmp/x` (ui.py, which only adds to index.html, before live.py).
+  `node scripts/extract-engine.mjs new.html /tmp/x && python3 scripts/patches/mp-hooks.py /tmp/x/engine.js scripts/patches/mp-block.js && python3 scripts/patches/track-shape.py /tmp/x && python3 scripts/patches/gates.py /tmp/x && python3 scripts/patches/cameras.py /tmp/x && python3 scripts/patches/maps.py /tmp/x && python3 scripts/patches/road-level.py /tmp/x && python3 scripts/patches/damage.py /tmp/x && python3 scripts/patches/freelook.py /tmp/x && python3 scripts/patches/glass.py /tmp/x && python3 scripts/patches/weather.py /tmp/x && python3 scripts/patches/cars.py /tmp/x && python3 scripts/patches/even.py /tmp/x && python3 scripts/patches/bridges.py /tmp/x && python3 scripts/patches/grade.py /tmp/x && python3 scripts/patches/skids.py /tmp/x && python3 scripts/patches/grounds.py /tmp/x && python3 scripts/patches/autopilot.py /tmp/x && python3 scripts/patches/pause.py /tmp/x && python3 scripts/patches/circuits.py /tmp/x && python3 scripts/patches/contacts.py /tmp/x && python3 scripts/patches/bridge.py /tmp/x && python3 scripts/patches/lab-stops.py /tmp/x && python3 scripts/patches/tires.py /tmp/x && python3 scripts/patches/live.py /tmp/x && python3 scripts/patches/tracks.py /tmp/x && python3 scripts/patches/setup.py /tmp/x && python3 scripts/patches/net-laps.py /tmp/x && python3 scripts/patches/preview.py /tmp/x && python3 scripts/patches/keep.py /tmp/x && python3 scripts/patches/follow.py /tmp/x && python3 scripts/patches/sound.py /tmp/x && python3 scripts/patches/watch.py /tmp/x && python3 scripts/patches/net-save.py /tmp/x && python3 scripts/patches/hud.py /tmp/x && python3 scripts/patches/sees.py /tmp/x && python3 scripts/patches/smoke.py /tmp/x && python3 scripts/patches/cards.py /tmp/x && python3 scripts/patches/nosand.py /tmp/x && python3 scripts/patches/nobuggy.py /tmp/x && python3 scripts/patches/scenery.py /tmp/x && python3 scripts/patches/wheel.py /tmp/x && python3 scripts/patches/road-ahead.py /tmp/x && python3 scripts/patches/endless.py /tmp/x && python3 scripts/patches/look-marks.py /tmp/x && python3 scripts/patches/traffic.py /tmp/x` (ui.py, which only adds to index.html, before live.py).
   Gates are 6 m tall (banner foot ~5 m) and fade to 25% when the camera comes within 6–15 m of one.
   The detailed models' driver's-seat camera sits 0.3 m ahead of (and 5 cm above) the driver's eyes.
   Eight of the detailed cars, the **Jaguar XJR** (X308), the **Mercedes-AMG SL 63**, the
@@ -1199,6 +1240,7 @@ A redeploy restarts the process: races in progress end, and the browsers reconne
 | `scripts/patches/nobuggy.py` | only the cars with a 3D model: the buggy, the GR Supra, the 760i and the Cayenne S out of the lists and the specs; the sim starts on the RS 6 |
 | `scripts/patches/road-ahead.py` | the road ahead as network inputs: its sides, its tilt and the climb to it at 6, 15, 30, 50 and 100 m |
 | `scripts/patches/endless.py`, `endless-block.js` | the endless road: one road from a seed, built ahead of the car as the world moves with it; runs by distance |
+| `scripts/patches/traffic.py`, `traffic-block.js` | normal driving in the lab (its lane, the speed limits, the car ahead: the input `lead`) and the endless road's traffic, both ways, each model driven by its own normal-driving network (#383) |
 | `scripts/patches/look-marks.py` | the look-ahead marks (the blue spheres, the road's bars) drawn where the car looks, between course points: they hopped a metre at a time and flickered (#382) |
 | `scripts/patches/setup.py` | the car's setup: the drive, the split and the tires' pressure, kept per car; the figures for the Car setup drawer (U, `ui.js`) |
 | `public/sim/circuit-gen.js`, `scripts/patches/circuits.py`, `scripts/maps/generate.mjs` | the circuit generator (the editor's GENERATE A CIRCUIT, MY CIRCUITS; course files from node; tested in `test/circuit-gen.test.mjs`) |

@@ -83,7 +83,7 @@ test('carsim.mjs: the road ahead as inputs (#379): its sides, its tilt and the c
   const ids = sim.inputs.map(i => i.id), D = [6, 15, 30, 50, 100];
   for (const m of D) for (const r of ['sides', 'bank', 'climb']) assert.ok(ids.includes(r + m), r + m);
   assert.deepEqual(ids.slice(ids.indexOf('line100') + 1, ids.indexOf('offset')), ['sides', 'bank', 'climb'].flatMap(r => D.map(m => r + m)));   // (after the line's: older networks' inputs keep their order)
-  assert.equal(sim.observe(sim.inputs.map(i => i.id)).values.length, 49);
+  assert.equal(sim.observe(sim.inputs.map(i => i.id)).values.length, 53);   // (49, and #383's car ahead: 4)
   // an oval, flat but for a hill it climbs along one straight and a slope across the other: the car set down on each
   const wp = Array.from({ length: 12 }, (_, i) => [+(90 * Math.cos(i / 12 * 2 * Math.PI)).toFixed(1), +(60 * Math.sin(i / 12 * 2 * Math.PI)).toFixed(1)]);
   const b = await M.createSim({ car: 'rs6', ground: 'road', course: { wp, bank: 8, level: 0 } });
@@ -199,7 +199,7 @@ test('carsim.mjs: the endless road (#380): a road of its own from a seed, the wo
   const b = await M.createSim({ car: 'rs6', endless: 'e380' });
   try {
     const s0 = a.state();
-    assert.deepEqual({ ...s0.endless, origin: null, bend: null }, { road: 'e380', distance: 0, over: null, origin: null, limit: s0.endless.limit, speeding: 0, bend: null });
+    assert.deepEqual({ ...s0.endless, origin: null, bend: null }, { road: 'e380', distance: 0, over: null, origin: null, limit: s0.endless.limit, speeding: 0, contacts: 0, traffic: { same: 0, oncoming: 0, cars: [] }, bend: null });
     assert.ok([30, 50, 70, 90, 110].includes(s0.endless.limit));
     assert.equal(a.course().gates.length, 0, 'no gates, no laps');
     // the hand-made network of the training test, towards the line by the pace notes: far down the road, as far in both sims
@@ -231,4 +231,70 @@ test('carsim.mjs: the endless road (#380): a road of its own from a seed, the wo
   try { const D = d.raw.endless, F = e.raw.endless; D.lim(2999); for (let at = 0; at < 3000; at += 13) assert.equal(D.lim(at), F.lim(at), `at ${at}`); } finally { d.dispose(); e.dispose(); }
   const c = await M.createSim({ car: 'rs6' });
   try { assert.throws(() => c.endlessRun({}), /a sim of the endless road/); assert.equal(c.state().endless, null); } finally { c.dispose(); }
+});
+
+test('carsim.mjs: normal driving (#383): its lane, the speed limits, a car ahead; a training of its own', async () => {
+  const sim = await M.createSim({ car: 'rs6', ground: 'road' });
+  try {
+    const raw = sim.raw, signs = [20, 30, 50, 70, 90, 110];
+    // a course's limits: the endless road's signs, from its bends
+    raw.aiSetStyle('normal');
+    const lim = Array.from(raw.aiLimits(), v => Math.round(v * 3.6));
+    assert.ok(lim.every(v => signs.includes(v)) && lim.some(v => v < 110), lim.slice(0, 50).join());
+    // its line: the right lane's middle (2.25 m right of the centre: offset − 2.25)
+    const L = raw.aiLane(); assert.ok(L.e.every(e => Math.abs(e + 2.25) < 1e-6));
+    raw.aiSetStyle('race');
+    const ins = ['speed', 'line6', 'line15', 'line30', 'offset', 'yaw', 'pace', 'ahead', 'lead'];
+    const race = sim.train(1, { hidden: 0, inputs: ins });
+    const r = sim.train(2, { hidden: 0, inputs: ins, settings: { style: 'normal' } });
+    assert.equal(r.generation, 2, 'another training than the racing one');
+    assert.match(raw.ai.key, /\+normal$/); assert.equal(r.network.config.cfg.style, 'normal');
+    const N = raw.ai.lastExam.normal;
+    assert.ok(N && N.lead === 'exam' && ['fast', 'laneM', 'harsh', 'close', 'pen'].every(k => Number.isFinite(N[k])), JSON.stringify(raw.ai.lastExam));
+    assert.equal(race.network.config.cfg.style, 'race');
+    // the car ahead seen: 30 m ahead in its lane, standing
+    assert.deepEqual(sim.inputs.find(d => d.id === 'lead').names, ['car ahead', 'closing on it', 'headway', 'time to hit']);
+  } finally { sim.dispose(); }
+});
+
+test('carsim.mjs: the endless road\'s traffic (#383): cars both ways in their lanes, the same on the same road', async () => {
+  await assert.rejects(M.createSim({ car: 'rs6', traffic: { same: 2 } }), /endless road/);
+  await assert.rejects(M.createSim({ car: 'rs6', endless: 'e383', traffic: { same: 9 } }), /0 to 8/);
+  const net = { inputs: ['speed', 'line6', 'line15', 'line30', 'offset', 'yaw', 'pace'], h: 0, w: [0, -0.8, -2.2, 0, 0, 0, 0, -40, 0, 0, 0, 0, 0, 4, 0, 28] };
+  const a = await M.createSim({ car: 'rs6', endless: 'e383', traffic: { same: 3, oncoming: 3 } });
+  const b = await M.createSim({ car: 'rs6', endless: 'e383', traffic: { same: 3, oncoming: 3 } });
+  try {
+    const T = a.raw.traffic.TRAF;
+    assert.equal(T.list.length, 6); assert.deepEqual(T.list.map(t => t.dir), [1, 1, 1, -1, -1, -1]);
+    // standing at the start: they come by in their lanes (right of their way), at most the limit
+    let seen = 0, both = new Set();
+    for (let k = 0; k < 60; k++) {
+      a.step({ handbrake: true }, 30);
+      for (const t of T.act) {
+        seen++; both.add(t.dir);
+        assert.ok(Math.abs(t.st.lat + 2.25) < 1.2, `in its lane: ${t.key} ${t.dir} ${t.st.lat}`);
+        assert.ok(t.v * 3.6 <= a.raw.endless.lim(Math.max(0, Math.round(t.g))) + 6, 'at the limit or under');
+      }
+    }
+    assert.ok(seen > 20 && both.size === 2, `cars both ways came by (${seen})`);
+    const st = a.state().endless.traffic;
+    assert.equal(st.same, 3); assert.equal(st.oncoming, 3);
+    for (const c of st.cars) assert.ok(['same', 'oncoming'].includes(c.way) && c.net === false && Number.isFinite(c.gap));
+    // a network's run among them: the same on the same road
+    a.reset(); const r = a.endlessRun(net, { km: 1 });
+    b.reset(); const q = b.endlessRun(net, { km: 1 });
+    assert.equal(typeof r.contacts, 'number');
+    assert.deepEqual({ ...q, network: null }, { ...r, network: null }, 'the same road, the same traffic, the same run');
+  } finally { a.dispose(); b.dispose(); }
+  // a model's own network: given in nets, it drives that model's cars
+  const sim = await M.createSim({ car: 'rs6', ground: 'road' });
+  let trained;
+  try { trained = sim.train(1, { hidden: 0, inputs: ['speed', 'line6', 'line15', 'offset', 'yaw', 'pace', 'lead'], settings: { style: 'normal' } }).network; } finally { sim.dispose(); }
+  await assert.rejects(M.createSim({ car: 'rs6', endless: 'e383', traffic: { same: 1, nets: { rs6: { ...trained, w: [1, 2], best: null } } } }), /does not fit/);
+  const c = await M.createSim({ car: 'rs6', endless: 'e383', traffic: { same: 2, oncoming: 0, nets: { x5m: trained } } });
+  try {
+    assert.deepEqual(c.raw.traffic.TRAF.list.map(t => t.key), ['x5m', 'x5m'], 'the models with a network of their own');
+    c.step({ handbrake: true }, 120);
+    assert.ok(c.state().endless.traffic.cars.every(t => t.net), JSON.stringify(c.state().endless.traffic));
+  } finally { c.dispose(); }
 });

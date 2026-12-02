@@ -4,6 +4,8 @@
 # (the ground's roads, the stretch that is TRACK, the car's place, the lines and signs, a start, back on the road, the
 # card, the limits). The code is region-block.js; the menu gets its card after the endless road's; - and = zoom the
 # minimap. No traffic on it yet (trafReset), no training (as the endless road: Drive it drives the lab's network).
+# #391: the motorway's bridges are BRIDGES decks with a grade (deckAt, aiRoad read `gr`), and its barrier is met in
+# collideGates (regBarrierHit).
 # Applies to public/sim/engine.js after the other patches (last in the chain):
 #   python3 scripts/patches/region.py <dir with engine.js>
 import sys, os
@@ -42,8 +44,8 @@ hook("function endHud() {\n", "  if (END.reg) return regHud();\n")
 rep("const endDist = () => END.run ? END.run.max - END.run.s0 : 0;",
     "const endDist = () => !END.run ? 0 : END.reg ? REG.odo - END.run.odo0 : END.run.max - END.run.s0;   // (#388: a region's, the distance driven)")
 # (another endless road, or off both: no region left)
-rep("function endStart(seed) {\n  if (!endCan()) return;\n", "function endStart(seed) {\n  if (!endCan()) return;\n  if (END.reg) regOff();                                               // (#388)\n")
-rep("  if (!END.on) return;\n  END.on = false; END.ox = END.oz = 0;", "  if (!END.on) return;\n  regOff();                                                            // (#388)\n  END.on = false; END.ox = END.oz = 0;")
+rep("function endStart(seed) {\n  if (!endCan()) return;\n", "function endStart(seed) {\n  if (!endCan()) return;\n  if (END.reg) { regOff(); regDecksOff(); }                           // (#388; #391: its bridges)\n")
+rep("  if (!END.on) return;\n  END.on = false; END.ox = END.oz = 0;", "  if (!END.on) return;\n  if (END.reg) regDecksOff();                                          // (#391: its bridges, before a course's own)\n  regOff();                                                            // (#388)\n  END.on = false; END.ox = END.oz = 0;")
 # the endless road's card isn't on while a region is
 rep("const b = document.createElement('button'); b.type = 'button'; b.className = 'trk' + (END.on ? ' on' : ''); b.disabled = !!TRK.busy;\n  const last = trkGet('carsim.endless')?.seed",
     "const b = document.createElement('button'); b.type = 'button'; b.className = 'trk' + (END.on && !END.reg ? ' on' : ''); b.disabled = !!TRK.busy;\n  const last = trkGet('carsim.endless')?.seed")
@@ -56,6 +58,18 @@ rep("  endCard(grid);                                                       // (
 rep("function trafReset() {\n  trafClear();\n  if (!END.on || MP.edit) return;", "function trafReset() {\n  trafClear();\n  if (!END.on || END.reg || MP.edit) return;                          // (#388: none in a region yet)")
 # - and = zoom its minimap
 rep("  if (e.code === 'KeyG') {", "  if (END.reg && (e.code === 'Minus' || e.code === 'Equal')) { regZoom(e.code === 'Minus' ? 1 : -1); return; }   // (#388)\n  if (e.code === 'KeyG') {")
+
+# (#391) a region's bridge decks slope with their road (gr: the rise per metre along the deck): where the car meets
+# them, and the network's road heights over them
+rep("    if (Math.abs(a) > D.halfL || Math.abs(b) > D.halfW || yRef < D.top - 1.3) continue;\n    if (D.top > best) best = D.top;",
+    "    const top = D.gr ? D.top + D.gr * a : D.top;                       // (#391: a region's deck slopes with its road)\n"
+    "    if (Math.abs(a) > D.halfL || Math.abs(b) > D.halfW || yRef < top - 1.3) continue;\n    if (top > best) best = top;")
+rep("if (Math.abs(dx * D.tx + dz * D.tz) <= D.halfL && Math.abs(dz * D.tx - dx * D.tz) <= D.halfW) h = Math.max(h, D.top);",
+    "if (Math.abs(dx * D.tx + dz * D.tz) <= D.halfL && Math.abs(dz * D.tx - dx * D.tz) <= D.halfW) h = Math.max(h, D.top + (D.gr || 0) * (dx * D.tx + dz * D.tz));")
+
+# (#391) the motorway's barrier: the car meets it as it meets trees
+rep("  scnCollide(ax, az, lx_, lz_);                                       // (#376: trees, rocks)\n",
+    "  scnCollide(ax, az, lx_, lz_);                                       // (#376: trees, rocks)\n  if (END.reg) regBarrierHit(ax, az, lx_, lz_);                        // (#391: the motorway's barrier)\n")
 
 # ---- the code, after the endless road's
 rep("""if (PV.id && /^[a-z0-9]{12}$/.test(PV.id)) aiPreviewStart(PV.id);      // (#336)

@@ -24,16 +24,34 @@
 // - Routes (#390): from a point to another (a town's middle, or any point of a road) through the junctions, the quickest at
 //   the roads' own limits (route); the local roads of the two ends' tiles alone besides the main roads, so a route is the
 //   same whichever other tiles were built. Its turns, as a driver is told them (routeTurns).
+// - A motorway (#391): one across the region, west to east, between the biggest towns near its edges: a dual
+//   carriageway (two one-way edges, `a` along it, `b` back, each two lanes, 7 m either side of a median with a barrier;
+//   they come together over the last 300 m into its towns), long bends (a radius of 900 m or more), its heights the
+//   hills averaged over ±400 m. Towns it would run through are left out. Main roads cross it at a fair angle, once,
+//   on a bridge (`R.bridges`): over it where the hills have the main road the higher, under it (the motorway on the
+//   deck) where not, 7 m between the two; local roads never cross it. At some crossings (5 km apart at least) a diamond
+//   interchange (`R.interchanges`): on each side an exit ramp from the carriageway to the main road and an entry ramp
+//   back, one-way (`oneway`: driven from its first point to its last only), their heights from the motorway's to the
+//   main road's. Limits: 130 on it (90, then 50, into its end towns), 70 on a ramp, 50 over an exit's last 100 m.
 // The tiles that hold the roads (edgesIn) are the interface: an importer of a real place (OpenStreetMap's roads and an
 // elevation map) can give the sim the same edges and junctions.
 
 export const REGION_KM = 100;
 export const TILE = 2500, TOWN_CELL = 5000;
+// the road classes: half the paved width (m), flat (the bed levelled across, from the middle), the limit (km/h), how far a
+// pinned height eases in (m), lanes each way the road is driven (a motorway's and a ramp's: their one way)
 export const ROADS = {
-  main: { half: 6, flat: 7.5, lim: 90, ease: 200, name: 'main road' },
-  local: { half: 3.5, flat: 4.5, lim: 70, ease: 120, name: 'local road' },
+  motorway: { half: 5.5, flat: 7, lim: 130, ease: 500, lanes: 2, name: 'motorway' },      // (a carriageway: two 3.5 m lanes, 2 m shoulders)
+  main: { half: 6, flat: 7.5, lim: 90, ease: 200, lanes: 1, name: 'main road' },
+  local: { half: 3.5, flat: 4.5, lim: 70, ease: 120, lanes: 1, name: 'local road' },
+  ramp: { half: 4, flat: 5, lim: 70, ease: 150, lanes: 1, name: 'ramp' },
 };
-const LIMS = [30, 50, 70, 90, 110], ALAT = 4, DEC = 3, JOIN = 120, SMOOTH = 80;
+// a motorway: its carriageways' middles SEP m either side of its own, coming together over TAPER m at its ends; bends of
+// R m and more; its heights the hills averaged over ±SMOOTH m; CLEAR m between a bridge's road and the one under it
+// (5 m of headroom, the deck); main roads cross it at ANGLE or more, keep NEAR m off it elsewhere; interchanges GAP m
+// apart; a ramp's end on the main road DT m from the motorway's middle, its other end UL m along the motorway from it
+export const MOTORWAY = { SEP: 7, TAPER: 300, R: 900, SMOOTH: 400, CLEAR: 7, ANGLE: 50 * Math.PI / 180, NEAR: 45, GAP: 5000, DT: 75, UL: 450 };
+const LIMS = [30, 50, 70, 90, 110, 130], ALAT = 4, DEC = 3, JOIN = 120, SMOOTH = 80;
 const MIN_ANGLE = 35 * Math.PI / 180;
 
 const fnv = s => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
@@ -109,23 +127,38 @@ function turn(c, a, b, d) {
   let t = h2 - h1; while (t > Math.PI) t -= 2 * Math.PI; while (t < -Math.PI) t += 2 * Math.PI; return t;
 }
 const GRIDS = new WeakMap();
-// where two sampled lines cross: [{ a, b (their points' indices, fractional), x, z, angle }]
-function crossings(A, B, skip = () => false) {
-  const out = [], bb = (c, i) => [Math.min(c.X[i], c.X[i + 1]), Math.max(c.X[i], c.X[i + 1]), Math.min(c.Z[i], c.Z[i + 1]), Math.max(c.Z[i], c.Z[i + 1])];
-  // B's segments by 100 m cells (kept with it), and its box
-  const cell = 100;
+const segBox = (c, i) => [Math.min(c.X[i], c.X[i + 1]), Math.max(c.X[i], c.X[i + 1]), Math.min(c.Z[i], c.Z[i + 1]), Math.max(c.Z[i], c.Z[i + 1])];
+// a sampled line's segments by 100 m cells (kept with it), and its box
+function gridOf(B) {
   let G = GRIDS.get(B);
   if (!G) {
-    const grid = new Map(); let gx0 = Infinity, gx1 = -Infinity, gz0 = Infinity, gz1 = -Infinity;
+    const grid = new Map(), cell = 100; let gx0 = Infinity, gx1 = -Infinity, gz0 = Infinity, gz1 = -Infinity;
     for (let j = 0; j < B.n - 1; j++) {
-      const [x0, x1, z0, z1] = bb(B, j); gx0 = Math.min(gx0, x0); gx1 = Math.max(gx1, x1); gz0 = Math.min(gz0, z0); gz1 = Math.max(gz1, z1);
+      const [x0, x1, z0, z1] = segBox(B, j); gx0 = Math.min(gx0, x0); gx1 = Math.max(gx1, x1); gz0 = Math.min(gz0, z0); gz1 = Math.max(gz1, z1);
       for (let gx = Math.floor(x0 / cell); gx <= Math.floor(x1 / cell); gx++) for (let gz = Math.floor(z0 / cell); gz <= Math.floor(z1 / cell); gz++) {
         const k = gx * 100003 + gz; let L = grid.get(k); if (!L) grid.set(k, L = []); L.push(j);
       }
     }
-    GRIDS.set(B, G = { grid, box: [gx0, gx1, gz0, gz1] });
+    GRIDS.set(B, G = { grid, box: [gx0, gx1, gz0, gz1], cell });
   }
-  const grid = G.grid, [bx0, bx1, bz0, bz1] = G.box;
+  return G;
+}
+// the point of a long sampled line nearest to (x, z) within maxD, by its grid: { i (fractional), d } or null
+function nearGrid(c, x, z, maxD) {
+  const G = gridOf(c), cl = G.cell; let best = null;
+  for (let gx = Math.floor((x - maxD) / cl); gx <= Math.floor((x + maxD) / cl); gx++) for (let gz = Math.floor((z - maxD) / cl); gz <= Math.floor((z + maxD) / cl); gz++) {
+    for (const a of G.grid.get(gx * 100003 + gz) || []) {
+      const ex = c.X[a + 1] - c.X[a], ez = c.Z[a + 1] - c.Z[a], l2 = ex * ex + ez * ez || 1, t = clamp(((x - c.X[a]) * ex + (z - c.Z[a]) * ez) / l2, 0, 1);
+      const d = Math.hypot(x - c.X[a] - ex * t, z - c.Z[a] - ez * t);
+      if (d <= maxD && (!best || d < best.d)) best = { i: a + t, d };
+    }
+  }
+  return best;
+}
+// where two sampled lines cross: [{ a, b (their points' indices, fractional), x, z, angle }]
+function crossings(A, B, skip = () => false) {
+  const out = [], bb = segBox;
+  const G = gridOf(B), cell = G.cell, grid = G.grid, [bx0, bx1, bz0, bz1] = G.box;
   const seen = new Set();
   for (let i = 0; i < A.n - 1; i++) {
     const [x0, x1, z0, z1] = bb(A, i);
@@ -144,6 +177,13 @@ function crossings(A, B, skip = () => false) {
     }
   }
   return out;
+}
+// where two lines cross near their points sa (on A) and sb (on B), metres along them, within span m of those:
+// { sa, sb, x, z, angle } (metres along each) or null
+function crossNear(A, sa, B, sb, span) {
+  const cut = (c, s) => { const a = clamp(Math.round((s - span) / c.ds), 0, c.n - 2), b = clamp(Math.round((s + span) / c.ds), a + 1, c.n - 1); return { a, l: { X: c.X.subarray(a, b + 1), Z: c.Z.subarray(a, b + 1), n: b - a + 1, ds: c.ds } }; };
+  const p = cut(A, sa), q = cut(B, sb), x = crossings(p.l, q.l)[0];
+  return x ? { sa: (x.a + p.a) * A.ds, sb: (x.b + q.a) * B.ds, x: x.x, z: x.z, angle: x.angle } : null;
 }
 // the point of a sampled line nearest to (x, z), looked for within maxD: { i (fractional), d } or null
 function nearestOn(c, x, z, maxD) {
@@ -164,9 +204,9 @@ function nearestOn(c, x, z, maxD) {
  * A region: { seed, km, half, towns, mains, edge(id), edgesIn(x0, z0, x1, z1), fine(e), lim(e, dir), nearest(x, z, maxD),
  * branches(e, i, dir), start }. Metres, x east and z north as the sim's world (its middle at 0, 0).
  */
-export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
+export function createRegion({ seed = 'carsim', km = REGION_KM, terrain, motorways }) {
   if (typeof terrain !== 'function') throw new Error('createRegion: terrain(x, z) is needed');
-  const half = km * 500, R = { seed: String(seed), km, half, towns: [], mains: [], edges: new Map(), junctions: new Map() };
+  const half = km * 500, R = { seed: String(seed), km, half, towns: [], mains: [], motorways: [], ramps: [], bridges: [], interchanges: [], edges: new Map(), junctions: new Map() };
   const S = R.seed;
 
   // ---- towns ----
@@ -179,7 +219,73 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
     let h = 0; for (let k = 0; k < 9; k++) { const a = k * Math.PI / 4; h += terrain(x + (k ? 70 * Math.sin(a) : 0), z + (k ? 70 * Math.cos(a) : 0)); }
     R.towns.push({ id: R.towns.length, x, z, h: h / 9, radius, name: townName(r), roads: [] });
   }
+  const bbox = c => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < c.n; i++) { x0 = Math.min(x0, c.X[i]); x1 = Math.max(x1, c.X[i]); z0 = Math.min(z0, c.Z[i]); z1 = Math.max(z1, c.Z[i]); } return [x0, z0, x1, z1]; };
+  const overlap = (p, q, m = 0) => p[0] - m <= q[2] && q[0] - m <= p[2] && p[1] - m <= q[3] && q[1] - m <= p[3];
+
+  // ---- the motorway (#391): west to east between the biggest towns near those edges (within ±45 % of the middle north
+  // and south); a winding line through points 2.5 km apart, straightened until its bends are wide enough; the towns on
+  // its way (their edge within 250 m of it) left out ----
+  for (let k = 0; k < Math.min(1, motorways ?? (km >= 40 ? 1 : 0)); k++) {
+    const band = R.towns.filter(t => Math.abs(t.z) < half * 0.45), big = L => L.sort((p, q) => q.radius - p.radius || p.id - q.id)[0];
+    const a = big(band.filter(t => t.x < -half * 0.7)), b = big(band.filter(t => t.x > half * 0.7));
+    if (!a || !b) continue;
+    const r = rng(`${S}/motorway/${k}`), d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(2, Math.round(d / 2500)), ux = (b.x - a.x) / d, uz = (b.z - a.z) / d;
+    const v = Array.from({ length: n + 3 }, () => r() * 2 - 1);
+    let amp = Math.min(6000, 0.08 * d), ctrl, c;
+    for (let tr = 0; tr < 8; tr++) {
+      ctrl = [];
+      for (let i = 0; i <= n; i++) { const u = i / n, w = i === 0 || i === n ? 0 : (v[i] + 2 * v[i + 1] + v[i + 2]) / 4, o = amp * w * Math.sin(Math.PI * u) ** 0.6; ctrl.push([a.x + (b.x - a.x) * u - uz * o, a.z + (b.z - a.z) * u + ux * o]); }
+      c = curve(ctrl, 10);
+      if (tightest(c) >= MOTORWAY.R || tr === 7) break;
+      amp = tr === 6 ? 0 : amp * 0.6;
+    }
+    R.towns = R.towns.filter(t => t === a || t === b || !nearGrid(c, t.x, t.z, t.radius + 250));
+    R.motorways.push({ id: 'W' + k, cls: 'mwc', ease: ROADS.motorway.ease, ctrl, ends: [a, b], name: 'A' + (k + 1), bridges: [] });
+  }
+  R.towns.forEach((t, i) => { t.seq = t.id; t.id = i; });             // (seq: its number before, for its roads' dice: the same roads as without a motorway away from it)
   const T = R.towns;
+  // its metre points (the middle, kept: the carriageways and ramps are built on them), each one's right (its normal) and
+  // how far out its carriageways are there; the carriageways themselves (`a` along it on its right, `b` back on the
+  // other side, its points in its own way); their 10 m points (every tenth), for the coarse work
+  const every10 = g => { const idx = []; for (let i = 0; i < g.n - 1; i += 10) idx.push(i); idx.push(g.n - 1); const X = Float32Array.from(idx, i => g.X[i]), Z = Float32Array.from(idx, i => g.Z[i]); return { X, Z, n: idx.length, L: g.L, ds: 10 * g.ds }; };
+  for (const W of R.motorways) {
+    const g = W.g = curve(W.ctrl, 1), n = g.n, q = 10;
+    g.NX = new Float32Array(n); g.NZ = new Float32Array(n); g.off = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - q), b = Math.min(n - 1, i + q), tx = g.X[b] - g.X[a], tz = g.Z[b] - g.Z[a], l = Math.hypot(tx, tz) || 1, s = i * g.ds;
+      g.NX[i] = -tz / l; g.NZ[i] = tx / l;
+      g.off[i] = MOTORWAY.SEP * smooth(clamp(s / MOTORWAY.TAPER, 0, 1)) * smooth(clamp((g.L - s) / MOTORWAY.TAPER, 0, 1));
+    }
+    W.c = every10(g); W.bb = bbox(W.c); W.ends = W.ends.map(t => ({ town: t.id }));
+    for (const side of [1, -1]) {
+      const X = new Float32Array(n), Z = new Float32Array(n); let L = 0;
+      for (let k = 0; k < n; k++) { const i = side > 0 ? k : n - 1 - k; X[k] = g.X[i] + g.NX[i] * g.off[i] * side; Z[k] = g.Z[i] + g.NZ[i] * g.off[i] * side; if (k) L += Math.hypot(X[k] - X[k - 1], Z[k] - Z[k - 1]); }
+      const cg = { X, Z, n, L, ds: L / (n - 1) }, ends = side > 0 ? W.ends : [...W.ends].reverse();
+      const e = { id: W.id + (side > 0 ? 'a' : 'b'), cls: 'motorway', ...ROADS.motorway, oneway: true, W, side, g: cg, c: every10(cg), ends: ends.map(x => ({ ...x })), nodes: [], bridges: [] };
+      e.bb = bbox(e.c); W[side > 0 ? 'a' : 'b'] = e; R.edges.set(e.id, e);
+    }
+  }
+  // a main road's line (its 10 m points) against the motorways: crossing one more than once, at a flat angle, within
+  // 500 m of its ends or in a tight bend (under 250 m), or running within NEAR m of one, is no good (near a town both
+  // end at, anything goes: that is the town)
+  const mwBad = (c, ta, tb) => {
+    for (const W of R.motorways) {
+      const sh = W.ends.map(x => T[x.town]).filter(t => t === ta || t === tb), nearSh = (x, z) => sh.some(t => Math.hypot(x - t.x, z - t.z) < 400);
+      const xs = crossings(c, W.c, sa => { const i = Math.round(sa / c.ds); return nearSh(c.X[i], c.Z[i]); });
+      if (xs.length > 1) return true;
+      for (const x of xs) {
+        const s = x.a * c.ds, k = Math.max(1, Math.round(40 / c.ds)), i = Math.round(x.a);
+        if (x.angle < MOTORWAY.ANGLE || s < 500 || c.L - s < 500) return true;
+        if (i - k >= 0 && i + k < c.n && 2 * k * c.ds / Math.max(1e-9, Math.abs(turn(c, i - k, i, i + k))) < 250) return true;
+      }
+      for (let i = 0, st = Math.max(1, Math.round(30 / c.ds)); i < c.n; i += st) {
+        if (nearSh(c.X[i], c.Z[i]) || xs.some(x => Math.abs(x.a - i) * c.ds < 80)) continue;
+        if (nearGrid(W.c, c.X[i], c.Z[i], MOTORWAY.NEAR)) return true;
+      }
+    }
+    return false;
+  };
+  const straightBad = (a, b) => R.motorways.length > 0 && mwBad(curve([[a.x, a.z], [b.x, b.z]], 10), a, b);
   { // (no two of the same name)
     const seen = new Map();
     for (const t of T) { const k = seen.get(t.name) || 0; seen.set(t.name, k + 1); if (k) t.name += ' ' + ['de Sus', 'de Jos', 'Nou', 'Mare', 'Mic'][(k - 1) % 5]; }
@@ -195,6 +301,7 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
     const d = Math.hypot(b.x - a.x, b.z - a.z); if (d > 14000) continue;
     const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, r2 = (d / 2) ** 2 * 0.92;
     if (around(mx, mz, Math.ceil(d / 2 / TOWN_CELL) + 1).some(c => c !== a && c !== b && (c.x - mx) ** 2 + (c.z - mz) ** 2 < r2)) continue;
+    if (straightBad(a, b)) continue;                                      // (#391: not across the motorway as it should)
     links.push([a.id, b.id, d]);
   }
   const up = T.map((_, i) => i), find = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
@@ -203,7 +310,7 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
     const more = [];
     for (const a of T) for (const b of around(a.x, a.z, 6)) if (b.id > a.id && find(a.id) !== find(b.id)) more.push([a.id, b.id, Math.hypot(b.x - a.x, b.z - a.z)]);
     more.sort((p, q) => p[2] - q[2] || p[0] - q[0] || p[1] - q[1]);
-    for (const l of more) if (find(l[0]) !== find(l[1])) { up[find(l[0])] = find(l[1]); links.push(l); }
+    for (const l of more) if (find(l[0]) !== find(l[1]) && !straightBad(T[l[0]], T[l[1]])) { up[find(l[0])] = find(l[1]); links.push(l); }
   }
   links.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
 
@@ -220,13 +327,11 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
   for (const [ia, ib, d] of links) {
     const a = T[ia], b = T[ib], id = 'm' + R.mains.length;
     let amp = Math.min(320, 0.1 * d), ctrl, c;
-    for (let k = 0; k < 4; k++) { ctrl = mainCtrl(a, b, amp, rng(`${S}/main/${ia}/${ib}`)); c = coarse(ctrl); if (k === 3 || tightest(c) >= 90) break; amp = k === 2 ? 0 : amp / 2; }
+    for (let k = 0; k < 4; k++) { ctrl = mainCtrl(a, b, amp, rng(`${S}/main/${a.seq}/${b.seq}`)); c = coarse(ctrl); if (k === 3 || (tightest(c) >= 90 && !(R.motorways.length && mwBad(c, a, b)))) break; amp = k === 2 ? 0 : amp / 2; }
     const e = { id, cls: 'main', ...ROADS.main, ctrl, c, ends: [{ town: ia }, { town: ib }], nodes: [], amp };
     R.mains.push(e); R.edges.set(id, e); a.roads.push(id); b.roads.push(id);
   }
   // crossings of main roads (away from a town they share): too flat, the shorter goes straight; the rest are X junctions
-  const bbox = c => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < c.n; i++) { x0 = Math.min(x0, c.X[i]); x1 = Math.max(x1, c.X[i]); z0 = Math.min(z0, c.Z[i]); z1 = Math.max(z1, c.Z[i]); } return [x0, z0, x1, z1]; };
-  const overlap = (p, q, m = 0) => p[0] - m <= q[2] && q[0] - m <= p[2] && p[1] - m <= q[3] && q[1] - m <= p[3];
   const shared = (e, f) => e.ends.map(x => x.town).filter(t => f.ends.some(y => y.town === t));
   const mainX = (e, f) => {
     const sh = shared(e, f).map(t => T[t]);
@@ -255,9 +360,82 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
       (e.cross ||= []).push({ s: sa, other: f.id, os: sb }); (f.cross ||= []).push({ s: sb, other: e.id, os: sa });
     });
   }
-  // the main roads by tile
+  // ---- the motorway's junctions with its towns, its bridges, its interchanges (#391) ----
+  // the hills under a line's point i (of its 10 m points) averaged over ±sm m, as baseOf
+  const coarseBase = (c, i, sm) => { const w = Math.round(sm / c.ds); let a = 0, ww = 0; for (let j = -w; j <= w; j++) { const k = clamp(Math.round(i) + j, 0, c.n - 1), q = 1 - (j / (w + 1)) ** 2; a += q * terrain(c.X[k], c.Z[k]); ww += q; } return a / ww; };
+  for (const W of R.motorways) {
+    for (const e of [W.a, W.b]) for (let k = 0; k < 2; k++) { const s = k ? e.g.L : 0, j = 'T' + e.ends[k].town; addNode(e, s, j); node(j, { e: e.id, s }); }
+    // every main road across it: a bridge, the higher of the two (by the hills) over the other
+    for (const e of R.mains) {
+      if (!overlap(e.bb, W.bb)) continue;
+      const sh = W.ends.map(x => T[x.town]).filter(t => e.ends.some(y => y.town === t.id));
+      const xs = crossings(e.c, W.c, sa => { const i = Math.round(sa / e.c.ds); return sh.some(t => Math.hypot(e.c.X[i] - t.x, e.c.Z[i] - t.z) < 400); });
+      for (const x of xs) {
+        const low = coarseBase(e.c, x.a, SMOOTH), b = { id: 'B' + R.bridges.length, mw: W.id, main: e.id, x: x.x, z: x.z, s: x.a * e.c.ds, ms: x.b * W.c.ds, angle: x.angle, low };
+        b.mainOver = low >= coarseBase(W.c, x.b, MOTORWAY.SMOOTH) - 1;
+        R.bridges.push(b); e.bridges = [...(e.bridges || []), b]; W.bridges.push(b); W.a.bridges.push(b); W.b.bridges.push(b);
+      }
+    }
+    // interchanges: a diamond at a crossing 2.5 km from its ends, GAP m from the last, no other bridge within 700 m,
+    // nothing else on the main road within 300 m; its four ramps must fit (bends of 50 m and more, meeting the main road
+    // at 35° or more, crossing no other road)
+    let last = -Infinity;
+    for (const b of W.bridges.slice().sort((p, q) => p.ms - q.ms)) {
+      if (b.ms - last < MOTORWAY.GAP || b.ms < 2500 || W.g.L - b.ms < 2500) continue;
+      const e = R.edges.get(b.main);
+      if (W.bridges.some(o => o !== b && Math.abs(o.ms - b.ms) < 700) || e.nodes.some(q => Math.abs(q.s - b.s) < 300)) continue;
+      const ic = diamond(W, b, R.interchanges.length); if (!ic) continue;
+      R.interchanges.push(ic); last = b.ms;
+    }
+  }
+  function diamond(W, b, k) {
+    const G = W.g, e = R.edges.get(b.main), M = curve(e.ctrl, 1), x = crossNear(M, b.s, G, b.ms, 60); if (!x) return null;
+    const iC = Math.round(x.sb / G.ds), rx = G.NX[iC], rz = G.NZ[iC], tx = rz, tz = -rx, D = MOTORWAY.DT, iu = u => iC + Math.round(u / G.ds);
+    const lat = j => (M.X[j] - x.x) * rx + (M.Z[j] - x.z) * rz, along = j => (M.X[j] - x.x) * tx + (M.Z[j] - x.z) * tz;
+    // the main road's points DT m out either side of the motorway's middle
+    const j0 = Math.round(x.sa / M.ds), up = Math.sign(lat(Math.min(M.n - 1, j0 + 5)) - lat(Math.max(0, j0 - 5)));
+    const out = sg => { for (let j = j0; j >= 0 && j < M.n; j += up * sg) if (lat(j) * sg >= D) return j; return -1; };
+    const jp = out(1), jm = out(-1);
+    if (jp < 0 || jm < 0 || iu(-MOTORWAY.UL) < 0 || iu(MOTORWAY.UL) >= G.n) return null;
+    const ua = along(jp), ub = along(jm); if (Math.abs(ua) > 60 || Math.abs(ub) > 60) return null;
+    const F = (u, v) => { const i = clamp(iu(u), 0, G.n - 1); return [G.X[i] + G.NX[i] * v, G.Z[i] + G.NZ[i] * v]; };
+    const cw = (side, i) => { const c = side > 0 ? W.a.g : W.b.g, q = side > 0 ? i : G.n - 1 - i; return [c.X[q], c.Z[q]]; };
+    const P = [M.X[jp], M.Z[jp]], Q = [M.X[jm], M.Z[jm]], U = MOTORWAY.UL;
+    const defs = [
+      { id: `r${k}a0`, exit: true, side: 1, ci: iu(-U), ctrl: [cw(1, iu(-U)), F(-370, 8.5), F(-290, 12.5), F(ua - 190, 25), F(ua - 110, 45), F(ua - 45, D - 14), P], j: jp },
+      { id: `r${k}a1`, exit: false, side: 1, ci: iu(U), ctrl: [P, F(ua + 45, D - 14), F(ua + 110, 45), F(ua + 190, 25), F(290, 12.5), F(370, 8.5), cw(1, iu(U))], j: jp },
+      { id: `r${k}b0`, exit: true, side: -1, ci: iu(U), ctrl: [cw(-1, iu(U)), F(370, -8.5), F(290, -12.5), F(ub + 190, -25), F(ub + 110, -45), F(ub + 45, -D + 14), Q], j: jm },
+      { id: `r${k}b1`, exit: false, side: -1, ci: iu(-U), ctrl: [Q, F(ub - 45, -D + 14), F(ub - 110, -45), F(ub - 190, -25), F(-290, -12.5), F(-370, -8.5), cw(-1, iu(-U))], j: jm },
+    ];
+    const ramps = [];
+    for (const d of defs) {
+      const c = curve(d.ctrl, 10); if (tightest(c) < 50) return null;
+      // at the main road: 35° or more from it
+      const q = d.exit ? c.n - 1 : 0, q2 = d.exit ? c.n - 3 : 2, hx = c.X[q] - c.X[q2], hz = c.Z[q] - c.Z[q2];
+      const mx = M.X[Math.min(M.n - 1, d.j + 5)] - M.X[Math.max(0, d.j - 5)], mz = M.Z[Math.min(M.n - 1, d.j + 5)] - M.Z[Math.max(0, d.j - 5)];
+      if (Math.acos(clamp(Math.abs(hx * mx + hz * mz) / (Math.hypot(hx, hz) * Math.hypot(mx, mz) || 1), 0, 1)) < 35 * Math.PI / 180) return null;
+      const bb = bbox(c);
+      for (const f of R.mains) if (overlap(f.bb, bb, 10) && crossings(c, f.c, sa => f === e && (d.exit ? c.L - sa < 30 : sa < 30)).length) return null;
+      ramps.push({ d, c, bb });
+    }
+    const town = e.ends.map(y => T[y.town]).sort((p, q) => Math.hypot(p.x - x.x, p.z - x.z) - Math.hypot(q.x - x.x, q.z - x.z))[0];
+    const ic = { id: k, bridge: b.id, mw: W.id, main: e.id, x: x.x, z: x.z, s: x.sb, town: town.id, ramps: [] };
+    b.ic = k;
+    for (const { d, c, bb } of ramps) {
+      const cwE = d.side > 0 ? W.a : W.b, cwI = d.side > 0 ? d.ci : G.n - 1 - d.ci, cwS = cwI * cwE.g.ds, mS = d.j * M.ds, rL = curve(d.ctrl, 1).L;
+      const r = { id: d.id, cls: 'ramp', ...ROADS.ramp, oneway: true, ctrl: d.ctrl, c, bb, nodes: [], exit: d.exit, side: d.side, W, main: e.id, mainS: mS, hm: d.ci, ic: k, town: town.id };
+      r.ends = d.exit ? [{ edge: cwE.id, s: cwS }, { edge: e.id, s: mS }] : [{ edge: e.id, s: mS }, { edge: cwE.id, s: cwS }];
+      const jd = `D${k}${d.side > 0 ? 'a' : 'b'}${d.exit ? 0 : 1}`, ji = `I${k}${d.side > 0 ? 'a' : 'b'}`, rs = d.exit ? 0 : rL;
+      addNode(cwE, cwS, jd); node(jd, { e: cwE.id, s: cwS }); addNode(r, rs, jd); node(jd, { e: r.id, s: rs });
+      if (d.exit) addNode(e, mS, ji);
+      node(ji, { e: e.id, s: mS }); addNode(r, rL - rs, ji); node(ji, { e: r.id, s: rL - rs });
+      R.edges.set(r.id, r); R.ramps.push(r); ic.ramps.push(r.id);
+    }
+    return ic;
+  }
+  // the main roads (and the motorway's carriageways and ramps: all made with the region) by tile
   const mainTiles = new Map(), tk = (ti, tj) => ti * 100003 + tj;
-  for (const e of R.mains) {
+  for (const e of [...R.mains, ...R.motorways.flatMap(W => [W.a, W.b]), ...R.ramps]) {
     const seen = new Set();
     for (let i = 0; i < e.c.n; i++) { const k = tk(Math.floor(e.c.X[i] / TILE), Math.floor(e.c.Z[i] / TILE)); if (!seen.has(k)) { seen.add(k); let L = mainTiles.get(k); if (!L) mainTiles.set(k, L = []); L.push(e); } }
   }
@@ -272,17 +450,25 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
   const fine = e => {
     let F = FINE.get(e.id);
     if (F) { FINE.delete(e.id); FINE.set(e.id, F); return F; }
-    const c = curve(e.ctrl, 1);
+    if (e.cls === 'motorway') {                                          // (a carriageway: the motorway's heights beside it)
+      const M = fine(e.W), n = e.g.n, H = new Float32Array(n), base = new Float32Array(n);
+      for (let k = 0; k < n; k++) { const i = e.side > 0 ? k : n - 1 - k; H[k] = M.H[i]; base[k] = M.base[i]; }
+      F = { X: e.g.X, Z: e.g.Z, n, L: e.g.L, ds: e.g.ds, H, base, lim: [null, null] };
+      FINE.set(e.id, F);
+      if (FINE.size > FINE_MAX) FINE.delete(FINE.keys().next().value);
+      return F;
+    }
+    const c = e.g || curve(e.ctrl, 1);
     F = { X: c.X, Z: c.Z, n: c.n, L: c.L, ds: c.ds, H: null, base: null, lim: [null, null] };
     FINE.set(e.id, F);
     if (FINE.size > FINE_MAX) FINE.delete(FINE.keys().next().value);
-    F.base = baseOf(F);
+    F.base = baseOf(F, e.cls === 'mwc' ? MOTORWAY.SMOOTH : SMOOTH);
     F.H = heightsOf(e, F);
     return F;
   };
-  // the hills under it averaged over ±SMOOTH m (sampled every 4 m, weighted 1 - (d / (SMOOTH + 4))²), then each point between
-  function baseOf(F) {
-    const st = Math.max(1, Math.round(4 / F.ds)), m = Math.ceil((F.n - 1) / st) + 1, t = new Float64Array(m), w = Math.round(SMOOTH / (st * F.ds));
+  // the hills under it averaged over ±sm m (sampled every 4 m, weighted 1 - (d / (sm + 4))²), then each point between
+  function baseOf(F, sm) {
+    const st = Math.max(1, Math.round(4 / F.ds)), m = Math.ceil((F.n - 1) / st) + 1, t = new Float64Array(m), w = Math.round(sm / (st * F.ds));
     for (let k = 0; k < m; k++) { const i = Math.min(F.n - 1, k * st); t[k] = terrain(F.X[i], F.Z[i]); }
     const b = new Float64Array(m);
     for (let k = 0; k < m; k++) { let a = 0, ww = 0; for (let j = -w; j <= w; j++) { const q = 1 - (j / (w + 1)) ** 2; a += q * t[clamp(k + j, 0, m - 1)]; ww += q; } b[k] = a / ww; }
@@ -294,9 +480,18 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
   // the pins (where it meets others), eased in: [s, height]
   function heightsOf(e, F) {
     const pins = [];
-    if (e.cls === 'main') {
+    if (e.cls === 'ramp') return rampHeights(e, F);
+    if (e.cls === 'mwc') {                                               // (#391) the motorway: its towns; over the main roads it bridges
+      for (let k = 0; k < 2; k++) pins.push([k ? F.L : 0, T[e.ends[k].town].h]);
+      for (const b of e.bridges) if (!b.mainOver) pins.push([b.ms * F.L / e.c.L, b.low + MOTORWAY.CLEAR]);
+    } else if (e.cls === 'main') {
       for (let k = 0; k < 2; k++) pins.push([k ? F.L : 0, T[e.ends[k].town].h]);
       for (const x of e.cross || []) { const f = R.edges.get(x.other), G = fine(f); pins.push([x.s, (at(F.base, x.s, F.ds) + at(G.base, x.os, G.ds)) / 2]); }
+      for (const b of e.bridges || []) {                                 // (#391) over the motorway, or on its own hills under it
+        const W = R.motorways.find(w => w.id === b.mw), G = fine(W), x = crossNear(F, b.s * F.L / e.c.L, G, b.ms, 60); if (!x) continue;
+        b.fs = x.sa; b.fms = x.sb;
+        pins.push([x.sa, b.mainOver ? at(G.H, x.sb, G.ds) + MOTORWAY.CLEAR : at(F.base, x.sa, F.ds)]);
+      }
     } else {
       for (let k = 0; k < 2; k++) { const a = e.ends[k]; if (a && a.edge) { const G = fine(R.edges.get(a.edge)); pins.push([k ? F.L : 0, at(G.H, a.s, G.ds)]); } }
       for (const x of e.cross || []) {
@@ -316,12 +511,26 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
     }
     return H;
   }
+  // a ramp's heights: the motorway's beside it for its first (or last) 120 m, then eased to the main road's at its other end
+  function rampHeights(e, F) {
+    const G = fine(e.W), M = fine(R.edges.get(e.main)), Hend = at(M.H, e.mainS, M.ds), n = F.n, hm = new Float64Array(n);
+    const d2 = (k, j) => (F.X[k] - G.X[j]) ** 2 + (F.Z[k] - G.Z[j]) ** 2;
+    let j = e.hm;
+    for (let q = 0; q < n; q++) { const k = e.exit ? q : n - 1 - q; while (j + 1 < G.n && d2(k, j + 1) < d2(k, j)) j++; while (j > 0 && d2(k, j - 1) < d2(k, j)) j--; hm[k] = G.H[j]; }
+    const L = F.L, span = Math.max(1, L - 160), h0 = e.exit ? hm[n - 1] : hm[0], H = new Float32Array(n);
+    for (let k = 0; k < n; k++) { const s = k * F.ds, w = smooth(clamp(((e.exit ? s : L - s) - 120) / span, 0, 1)); H[k] = hm[k] + (Hend - h0) * w; }
+    return H;
+  }
   // the limits each way (dir 1: from its start to its end; -1: back), km/h at each point
   const lim = (e, dir) => {
     const F = fine(e), w = dir > 0 ? 0 : 1;
     if (F.lim[w]) return F.lim[w];
     const n = F.n, z = new Uint8Array(n).fill(e.lim), base = e.lim / 3.6;
     if (e.cls === 'main') for (let k = 0; k < 2; k++) { const t = T[e.ends[k].town], r = t.radius / F.ds; for (let i = 0; i < n; i++) if (k ? n - 1 - i < r : i < r) z[i] = Math.min(z[i], 50); }
+    if (e.cls === 'motorway') for (let k = 0; k < 2; k++) {               // (into its towns: 90 600 m out, 50 in them)
+      const t = T[e.ends[k].town]; for (let i = 0; i < n; i++) { const m = (k ? n - 1 - i : i) * F.ds; if (m < t.radius + 600) z[i] = Math.min(z[i], m < t.radius ? 50 : 90); }
+    }
+    if (e.cls === 'ramp' && e.exit) for (let i = 0; i < n; i++) if ((n - 1 - i) * F.ds < 100) z[i] = Math.min(z[i], 50);   // (to the junction at its end)
     const k5 = Math.max(1, Math.round(5 / F.ds)), post = Math.round(25 / F.ds);
     for (let i = k5; i < n - k5; i++) {
       const kap = Math.abs(turn(F, i - k5, i, i + k5)) / (2 * k5 * F.ds);
@@ -359,20 +568,22 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
     const attachAt = (x, z, maxD, not) => {
       let best = null;
       for (const e of mains) {
-        if (e === not?.e) continue;
+        if (e === not?.e || e.cls !== 'main') continue;                   // (#391: off main roads only)
         const c = nearestOn(e.c, x, z, maxD); if (!c || (best && c.d >= best.d)) continue;
         const f = refine(e, c.i, x, z, maxD + 10);
         if (f) best = { e, i: Math.round(f.i), d: f.d };
       }
       return best;
     };
+    // (#391) a main road's bridge over or under the motorway: nothing joins it within 200 m
+    const nearBridge = (e, s) => (e.bridges || []).some(b => Math.abs(b.s - s) < 200);
     let made = 0;
     for (let tries = 0; tries < want * 4 && made < want; tries++) {
       const px = x0 + 200 + r() * (TILE - 400), pz = z0 + 200 + r() * (TILE - 400), side = r(), len = 600 + 1500 * r(), bendA = (r() - 0.5) * 0.9, wig = r(), endPick = r();
       const A = attachAt(px, pz, 1200); if (!A) continue;
       const Fa = fine(A.e), ax = Fa.X[A.i], az = Fa.Z[A.i];
       if (!inTile(ax, az, 100) || A.i * Fa.ds < 350 || (Fa.n - 1 - A.i) * Fa.ds < 350) continue;
-      if (A.e.nodes.some(q => Math.abs(q.s - A.i * Fa.ds) < 120)) continue;
+      if (A.e.nodes.some(q => Math.abs(q.s - A.i * Fa.ds) < 120) || nearBridge(A.e, A.i * Fa.ds)) continue;
       const k2 = Math.max(1, Math.round(3 / Fa.ds)), tx = Fa.X[Math.min(Fa.n - 1, A.i + k2)] - Fa.X[Math.max(0, A.i - k2)], tz = Fa.Z[Math.min(Fa.n - 1, A.i + k2)] - Fa.Z[Math.max(0, A.i - k2)], tl = Math.hypot(tx, tz);
       let nx = -tz / tl, nz = tx / tl; if ((px - ax) * nx + (pz - az) * nz < 0 === side < 0.85) { nx = -nx; nz = -nz; }
       const hx = nx * Math.cos(bendA) - nz * Math.sin(bendA), hz = nx * Math.sin(bendA) + nz * Math.cos(bendA);
@@ -383,7 +594,7 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
       let Bt = endPick < 0.75 ? attachAt(qx, qz, 450, A) : null, bx = qx, bz = qz, bnx = 0, bnz = 0;
       if (Bt) {
         const Fb = fine(Bt.e); bx = Fb.X[Bt.i]; bz = Fb.Z[Bt.i];
-        if (!inTile(bx, bz, 100) || Bt.i * Fb.ds < 350 || (Fb.n - 1 - Bt.i) * Fb.ds < 350 || Bt.e.nodes.some(q => Math.abs(q.s - Bt.i * Fb.ds) < 120) || Math.hypot(bx - ax, bz - az) < 400) Bt = null;
+        if (!inTile(bx, bz, 100) || Bt.i * Fb.ds < 350 || (Fb.n - 1 - Bt.i) * Fb.ds < 350 || Bt.e.nodes.some(q => Math.abs(q.s - Bt.i * Fb.ds) < 120) || nearBridge(Bt.e, Bt.i * Fb.ds) || Math.hypot(bx - ax, bz - az) < 400) Bt = null;
         else {
           const k3 = Math.max(1, Math.round(3 / Fb.ds)), ux = Fb.X[Math.min(Fb.n - 1, Bt.i + k3)] - Fb.X[Math.max(0, Bt.i - k3)], uz = Fb.Z[Math.min(Fb.n - 1, Bt.i + k3)] - Fb.Z[Math.max(0, Bt.i - k3)], ul = Math.hypot(ux, uz);
           bnx = -uz / ul; bnz = ux / ul; if ((ax - bx) * bnx + (az - bz) * bnz < 0) { bnx = -bnx; bnz = -bnz; }
@@ -402,8 +613,9 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
       const id = `l${ti}_${tj}_${L.length}`, F = curve(ctrl, 1), cross = [];
       let ok = true;
       for (const f of mains) {
+        if (f.cls !== 'main') { if (crossings(c, f.c).length) ok = false; continue; }   // (#391: never across the motorway or a ramp)
         const xs = crossings(F, fine(f), (sa, sb) => (sa < 15 && f === A.e) || (Bt && f === Bt.e && sa > F.L - 15));
-        for (const x of xs) { if (x.angle < MIN_ANGLE) ok = false; const G = fine(f), sb = x.b * G.ds; if (G.L - sb < 300 || sb < 300 || f.nodes.some(q => Math.abs(q.s - sb) < 60)) ok = false; cross.push({ s: x.a * F.ds, other: f.id, os: sb }); }
+        for (const x of xs) { if (x.angle < MIN_ANGLE) ok = false; const G = fine(f), sb = x.b * G.ds; if (G.L - sb < 300 || sb < 300 || f.nodes.some(q => Math.abs(q.s - sb) < 60) || nearBridge(f, sb)) ok = false; cross.push({ s: x.a * F.ds, other: f.id, os: sb }); }
       }
       for (const g of L) for (const x of crossings(F, fine(g))) { if (x.angle < MIN_ANGLE) ok = false; cross.push({ s: x.a * F.ds, other: g.id, os: x.b * fine(g).ds }); }
       if (!ok) continue;
@@ -411,7 +623,7 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
       const free = s => s > 40 && (!Bt || s < F.L - 40) && cross.every(x => Math.abs(x.s - s) > 60);
       for (let i = 0; ok && i < c.n; i++) {
         const s = i * c.ds; if (!free(s)) continue;
-        for (const f of mains) { const q = nearestOn(f.c, c.X[i], c.Z[i], 25); if (q) { ok = false; break; } }
+        for (const f of mains) { const q = f.cls === 'main' ? nearestOn(f.c, c.X[i], c.Z[i], 25) : nearGrid(f.c, c.X[i], c.Z[i], 35); if (q) { ok = false; break; } }
         for (const g of L) { const q = nearestOn(g.c, c.X[i], c.Z[i], 20); if (q) { ok = false; break; } }
       }
       if (!ok) continue;
@@ -444,16 +656,41 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
     for (let tj = Math.floor(z0 / TILE); tj <= Math.floor(z1 / TILE); tj++) for (let ti = Math.floor(x0 / TILE); ti <= Math.floor(x1 / TILE); ti++) for (const e of tileOf(ti, tj)) if (overlap(e.bb, [x0, z0, x1, z1])) out.push(e);
     return out;
   };
-  /** The nearest road point within maxD of (x, z): { e, i (fractional, of its metre points), d } or null. */
-  R.nearest = (x, z, maxD = 50) => {
-    let best = null;
+  /** The nearest road point within maxD of (x, z): { e, i (fractional, of its metre points), d } or null. With y (a
+   *  height), a road more than 2.5 m above or below it counts as further (a bridge's road, the one under it). */
+  R.nearest = (x, z, maxD = 50, y) => {
+    let best = null, bp = 0;
     for (const e of R.edgesIn(x - maxD, z - maxD, x + maxD, z + maxD)) {
-      const c = nearestOn(e.c, x, z, maxD + 10); if (!c) continue;
+      const c = e.c.n > 2000 ? nearGrid(e.c, x, z, maxD + 10) : nearestOn(e.c, x, z, maxD + 10); if (!c) continue;
       const f = refine(e, c.i, x, z, maxD); if (!f) continue;
-      if (!best || f.d < best.d) best = { e, i: f.i, d: f.d };
+      const pen = y == null ? 0 : Math.max(0, Math.abs(at(fine(e).H, f.i * fine(e).ds, fine(e).ds) - y) - 2.5) * 4;
+      if (!best || f.d + pen < best.d + bp) { best = { e, i: f.i, d: f.d }; bp = pen; }
     }
     return best;
   };
+  /** The bridges (#391) within a box: [{ id, mw, main, x, z, mainOver, ... }]. */
+  R.bridgesIn = (x0, z0, x1, z1) => R.bridges.filter(b => b.x > x0 - 60 && b.x < x1 + 60 && b.z > z0 - 60 && b.z < z1 + 60);
+  /** A bridge's deck: { cx, cz, tx, tz (its way), halfL, halfW, top (at its middle), gr (its grade along tx, tz), low (the
+   *  road under it), ux, uz (that road's way), over: the edge ids on it, under: those under it, skip: { edge id: [s0, s1] } (where an edge is on
+   *  it: no ground shaped for it there) }. Its ends are the road's own points at its heights. */
+  R.deck = b => {
+    if (b.deck) return b.deck;
+    const W = R.motorways.find(w => w.id === b.mw), G = fine(W), e = R.edges.get(b.main), F = fine(e);   // (fine(e) finds b.fs, b.fms)
+    // (long enough that the road under it and its bed, 2 m more, pass under it whole, the skew too: the bed of the road on it
+    // reaches out sideways as far as it is wide)
+    const sin = Math.max(Math.sin(b.angle), 0.5), cot = Math.sqrt(1 - sin * sin) / sin, mwHalf = MOTORWAY.SEP + ROADS.motorway.half, mwBed = MOTORWAY.SEP + ROADS.motorway.flat;
+    const [U, s, hL, under] = b.mainOver ? [F, b.fs, (mwBed + 2) / sin + e.flat * cot + 1, G] : [G, b.fms, (e.flat + 2) / sin + mwBed * cot + 1, F];
+    const p = q => { const i = clamp(q / U.ds, 0, U.n - 1), a = Math.floor(i), c = Math.min(U.n - 1, a + 1), w = i - a; return [U.X[a] + (U.X[c] - U.X[a]) * w, U.Z[a] + (U.Z[c] - U.Z[a]) * w, U.H[a] + (U.H[c] - U.H[a]) * w]; };
+    const [x0, z0, h0] = p(s - hL), [x1, z1, h1] = p(s + hL), l = Math.hypot(x1 - x0, z1 - z0) || 1;
+    const us = b.mainOver ? b.fms : b.fs, low = at(under.H, us, under.ds), skip = {}, ui = clamp(Math.round(us / under.ds), 3, under.n - 4);
+    const ux = under.X[ui + 3] - under.X[ui - 3], uz = under.Z[ui + 3] - under.Z[ui - 3], ul = Math.hypot(ux, uz) || 1;
+    if (b.mainOver) skip[e.id] = [s - hL - 1, s + hL + 1];
+    else for (const c of [W.a, W.b]) { const i0 = (s - hL - 1) / G.ds, i1 = (s + hL + 1) / G.ds; skip[c.id] = c.side > 0 ? [i0 * c.g.ds, i1 * c.g.ds] : [(G.n - 1 - i1) * c.g.ds, (G.n - 1 - i0) * c.g.ds]; }
+    return b.deck = { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, tx: (x1 - x0) / l, tz: (z1 - z0) / l, halfL: l / 2, halfW: b.mainOver ? e.half + 0.6 : mwHalf + 0.6, top: (h0 + h1) / 2, gr: (h1 - h0) / l, low, ux: ux / ul, uz: uz / ul,
+      over: b.mainOver ? [e.id] : [W.a.id, W.b.id], under: b.mainOver ? [W.a.id, W.b.id] : [e.id], skip };
+  };
+  /** Where an edge is on a bridge's deck: [[s0, s1]]. */
+  R.skips = e => (e.bridges || []).map(b => R.deck(b).skip[e.id]).filter(Boolean);
   /** The nearest point of a main road within maxD of (x, z), no tile built for it (#390: the region's map, zoomed out). */
   R.nearestMain = (x, z, maxD = 50) => {
     let best = null;
@@ -465,8 +702,9 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
     }
     return best;
   };
-  /** Going along e from point i in dir (1: to its end, -1: to its start): the next junction, and the roads out of it. */
-  R.branches = (e, i, dir) => {
+  /** Going along e from point i in dir (1: to its end, -1: to its start): the next junction, and the roads out of it.
+   *  A one-way road is driven its own way only (back: the way back from where the car is, which follows them against it). */
+  R.branches = (e, i, dir, back = false) => {
     const F = fine(e), s = i * F.ds;
     const nx = dir > 0 ? e.nodes.find(q => q.s > s + 0.5) : [...e.nodes].reverse().find(q => q.s < s - 0.5);
     if (!nx) return null;
@@ -476,6 +714,7 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
       for (const d of [1, -1]) {
         if (f === e && d === -dir) continue;                                 // (not back the way it came)
         if (d > 0 ? ib >= G.n - 1.5 : ib <= 0.5) continue;                  // (that way it ends here)
+        if (f.oneway && (back ? d > 0 : d < 0)) continue;                   // (#391: a one-way road, the wrong way)
         out.push({ e: f, i: ib, dir: d });
       }
     }
@@ -495,7 +734,7 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
   R.parsePoint = k => {
     k = String(k); let m = /^T(\d+)$/.exec(k);
     if (m) return T[+m[1]] ? { town: +m[1] } : null;
-    m = /^([ml][\w-]*)@(\d+)$/.exec(k); if (!m) return null;
+    m = /^([mlWr][\w-]*)@(\d+)$/.exec(k); if (!m) return null;      // (#391: W0a, r3b1: a motorway's carriageway, a ramp)
     if (m[1][0] === 'l') { const t = /^l(-?\d+)_(-?\d+)_/.exec(m[1]); if (!t) return null; tileOf(+t[1], +t[2]); }
     const e = R.edges.get(m[1]); return e ? { e: e.id, s: Math.min(+m[2], fine(e).L) } : null;
   };
@@ -511,6 +750,8 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
   R.pointName = p => {
     if (p.town != null) return T[p.town].name;
     const e = R.edges.get(p.e); if (!e) return '?';
+    if (e.cls === 'motorway') return `the ${e.W.name} motorway to ${T[e.ends[1].town].name}, km ${(p.s / 1000).toFixed(1)}`;   // (#391)
+    if (e.cls === 'ramp') return e.exit ? `the ${e.W.name}'s exit to ${T[e.town].name}` : `the way onto the ${e.W.name} from ${T[e.town].name}`;
     const where = e.cls === 'main' ? `${T[e.ends[0].town].name} – ${T[e.ends[1].town].name}` : `a local road off ${T[R.edges.get(e.ends[0].edge).ends[0].town].name} – ${T[R.edges.get(e.ends[0].edge).ends[1].town].name}`;
     return `${where}, km ${(p.s / 1000).toFixed(1)}`;
   };

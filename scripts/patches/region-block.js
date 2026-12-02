@@ -8,6 +8,8 @@
 // place on it (another road once it has left this one), regLines / regSigns the main roads' lines and the signs (the
 // limits each way, the towns' names). END.sCar and END.sl are the slice's points, so the limits (endLim), the network's
 // inputs and the pace notes read it as the endless road's stretch. No traffic yet, no laps: a run is the distance driven.
+// The motorway (#391, at the end): its bridges' decks (regDecks: BRIDGES), their meshes, the barrier (drawn, and met:
+// regBarrierHit), its exits' boards; the lines, signs and minimap by the roads' classes; one-way roads walked their way.
 const REG = { R: null, mod: null, seed: null, cur: null, odo: 0, zoom: 1, lims: null, pe: null, pi: null, pd: null };
 const REG_ZOOMS = [600, 1200, 2500, 5000, 10000, 25000, 100000];   // the minimap's width, m
 const REG_RAD = { main: END_RAD, local: 18 };                      // the ground shaped for a road out to so far from its middle
@@ -53,7 +55,7 @@ function regRoads(i0, i1, j0, j1) {
   const w = i1 - i0 + 1, n = w * (j1 - j0 + 1);
   // each cell's two nearest roads (by the edge of their asphalt, from points 3 m apart): their indices and points
   const d1 = new Float32Array(n).fill(1e9), d2 = new Float32Array(n).fill(1e9), r1 = new Int16Array(n).fill(-1), r2 = new Int16Array(n).fill(-1), s1 = new Int32Array(n), s2 = new Int32Array(n);
-  const FS = roads.map(e => R.fine(e)), STRIDE = 3;
+  const FS = roads.map(e => R.fine(e)), STRIDE = 3, SK = roads.map(e => R.skips ? R.skips(e) : []);   // (SK, #391: where each is on a deck)
   if (!endDT) { endDT = new Float64Array(span * span); for (let dj = -rc; dj <= rc; dj++) for (let di = -rc; di <= rc; di++) endDT[(dj + rc) * span + di + rc] = Math.hypot(di, dj) * CELL; }
   roads.forEach((e, r) => {
     const F = FS[r], rr = Math.ceil(REG_RAD[e.cls] / CELL), half = e.half, last = F.n - 1;
@@ -87,11 +89,28 @@ function regRoads(i0, i1, j0, j1) {
     for (let i = i0; i <= i1; i++) {
       const q = (j - j0) * w + i - i0; if (r1[q] < 0) continue;
       const x = ox + i * CELL, k = j * V + i;
-      let e = roads[r1[q]], p = on(FS[r1[q]], s1[q], x, z);
-      if (r2[q] >= 0 && d2[q] < d1[q] + 2) { const f = roads[r2[q]], p2 = on(FS[r2[q]], s2[q], x, z); if (p2.d - f.half < p.d - e.half) { e = f; p = p2; } }
-      const d = p.d, rad = REG_RAD[e.cls]; if (d > rad) continue;
+      let e = roads[r1[q]], p = on(FS[r1[q]], s1[q], x, z), o = null, po = null;
+      if (r2[q] >= 0) { const f = roads[r2[q]], p2 = on(FS[r2[q]], s2[q], x, z); if (d2[q] < d1[q] + 2 && p2.d - f.half < p.d - e.half) { o = e; po = p; e = f; p = p2; } else { o = f; po = p2; } }
+      // (#391) a road where it is on a bridge's deck shapes no ground: the road under it does (the ground kept under the deck)
+      let cap = Infinity;
+      const deckd = (r, s) => SK[r].length > 0 && SK[r].some(u => s * FS[r].ds > u[0] && s * FS[r].ds < u[1]);
+      if (deckd(e === roads[r1[q]] ? r1[q] : r2[q], e === roads[r1[q]] ? s1[q] : s2[q])) {
+        cap = p.h - 1.3;
+        if (!o) { if (B[k] > cap) { B[k] = cap; } continue; }
+        [e, p, o, po] = [o, po, e, p];
+      }
+      if (o && deckd(o === roads[r1[q]] ? r1[q] : r2[q], o === roads[r1[q]] ? s1[q] : s2[q])) cap = Math.min(cap, po.h - 1.3);
+      const d = p.d, rad = REG_RAD[e.cls]; if (d > rad) { if (B[k] > cap) B[k] = cap; continue; }
       const wgt = d <= e.flat ? 0 : smooth(clamp((d - e.flat) / clamp(2.5 * Math.abs(p.h - B[k]), 4, rad - e.flat), 0, 1));
-      B[k] = lerp(p.h, B[k], wgt); D[k] = d - e.half + ROAD_HALF;
+      // (#391) between a bridge's road and the one beside it at another height (or a ramp and its carriageway): one bank
+      // from the one's bed to the other's, not each into the hills (a wall of earth where they met); eased out over the
+      // last 6 m of the other's reach
+      let h = lerp(p.h, B[k], wgt);
+      if (o && (e.bridges?.length || o.bridges?.length) && d > e.flat && po.d > o.flat && po.d < REG_RAD[o.cls]) {
+        const hb = lerp(p.h, po.h, smooth((d - e.flat) / (d - e.flat + po.d - o.flat)));
+        h = lerp(h, hb, smooth(clamp((REG_RAD[o.cls] - po.d) / 6, 0, 1)) * smooth(clamp((Math.abs(po.h - p.h) - 0.5) / 1.5, 0, 1)));
+      }
+      B[k] = Math.min(cap, h); D[k] = d - e.half + ROAD_HALF;
       RM[k] = d < e.half ? 1 : 0; C[k] = d < e.flat + 2 ? 0.3 : 0;
       GRASS[k] = GRASS[k] * smooth(clamp((d - e.half - 1) / 5, 0, 1));
     }
@@ -105,11 +124,12 @@ function regFillEnd(i0, i1, j0, j1) {
 }
 // the way on from a road's point (dir along it), through junctions the straightest way: points, each with its road,
 // point and way; going `len` m (stops at a dead end or the region's edge)
-function regWalk(e, i, dir, len) {
+// (back: the way behind the car, against a one-way road's way: by default the walk from REG.cur against its way, regSlice's #391)
+function regWalk(e, i, dir, len, back = !!REG.cur && e === REG.cur.e && i === REG.cur.i && dir === -REG.cur.dir) {
   const R = REG.R, out = [];
   let F = R.fine(e), at = i, guard = 0;
   while (out.length < len && guard++ < 50) {
-    const br = R.branches(e, at, dir), stop = br ? br.i : dir > 0 ? F.n - 1 : 0;
+    const br = R.branches(e, at, dir, back), stop = br ? br.i : dir > 0 ? F.n - 1 : 0;
     for (let k = Math.round(at); dir > 0 ? k <= stop : k >= stop; k += dir) {
       if (out.length && out[out.length - 1].e === e && out[out.length - 1].i === k) continue;
       out.push({ e, i: k, dir }); if (out.length >= len) return out;
@@ -121,7 +141,7 @@ function regWalk(e, i, dir, len) {
     let best = null, bt = Infinity;
     for (const o of br.out) {
       const G = R.fine(o.e), a = clamp(Math.round(o.i), 0, G.n - 1), b = clamp(a + 8 * o.dir, 0, G.n - 1);
-      let t = Math.atan2(G.X[b] - G.X[a], G.Z[b] - G.Z[a]) - hIn; t = Math.abs(Math.atan2(Math.sin(t), Math.cos(t)));
+      let t = Math.atan2(G.X[b] - G.X[a], G.Z[b] - G.Z[a]) - hIn; t = Math.abs(Math.atan2(Math.sin(t), Math.cos(t))) + (o.e === e ? 0 : e.cls === 'ramp' && o.e.cls === 'ramp' ? 1 : 0.1);   // (#391: on along the same road when it goes on, a ramp leaving a motorway at 1°; off a ramp, not onto the next)
       if (t < bt) { bt = t; best = o; }
     }
     e = best.e; dir = best.dir; at = best.i; F = R.fine(e);
@@ -155,25 +175,33 @@ function regFollow(wide) {
     const e = REG.pe[bi], half = e ? e.half : 6;
     if (Math.sqrt(bd) < half + 6) { E.sCar = bi; E.off = Math.sqrt(bd); REG.cur = { e, i: REG.pi[bi], dir: REG.pd[bi] }; return; }
   }
-  const nr = R.nearest(x, z, wide ? 300 : 40);
+  const nr = R.nearest(x, z, wide ? 300 : 40, car.pos.y);              // (#391: on a bridge, its road)
   if (!nr) { E.off = 99; return; }
   const F = R.fine(nr.e), i = clamp(Math.round(nr.i), 0, F.n - 1), a = Math.max(0, i - 1), b = Math.min(F.n - 1, i + 1);
   if (!wide && REG.pe) for (let k = 0; k < REG.pe.length; k++) if (REG.pe[k] === nr.e && Math.abs(REG.pi[k] - i) <= 2) { E.sCar = k; E.off = nr.d; return; }   // (beside the stretch: no new one)
-  const dir = (F.X[b] - F.X[a]) * fwd.x + (F.Z[b] - F.Z[a]) * fwd.z >= 0 ? 1 : -1;
+  const dir = nr.e.oneway || (F.X[b] - F.X[a]) * fwd.x + (F.Z[b] - F.Z[a]) * fwd.z >= 0 ? 1 : -1;   // (#391: a one-way road, its way)
   REG.cur = { e: nr.e, i, dir }; E.off = nr.d;
   regSlice();
 }
-// the main roads' lines (edges, dashed middle), not across a junction; local roads have none
+// the roads' lines, not across a junction: a main road's edges and dashed middle; a motorway carriageway's edges and the
+// dashes between its lanes (not where it narrows into its towns); a ramp's edges (not where it runs beside its
+// carriageway); local roads none. On a bridge they are on its deck (#391: surfaceAt at the road's own height). Then the
+// decks, the motorway's barrier and the signs.
+const REG_LINES = { main: e => [[e.half - 1.5], [-(e.half - 1.5)], [0, 3, 9]], motorway: () => [[3.6], [-3.6], [0, 6, 18]], ramp: () => [[1.85], [-1.85]] };   // [offset, dash, every] (m)
 function regLines() {
+  regDecks();
   if (AI_WK) return;
   const E = END, R = REG.R, pos = [], m = HALF - 20;
+  let yr = 0;
+  const y = (x, z) => surfaceAt(x, z, yr + 0.5) + 0.012;
   const quad = (ax, az, bx, bz, cx, cz, dx, dz) => {
-    const y = (x, z) => heightAt(x, z) + 0.012;
     pos.push(ax, y(ax, az), az, cx, y(cx, cz), cz, bx, y(bx, bz), bz, bx, y(bx, bz), bz, cx, y(cx, cz), cz, dx, y(dx, dz), dz);
   };
   for (const e of R.edgesIn(E.ox - m, E.oz - m, E.ox + m, E.oz + m)) {
-    if (e.cls !== 'main') continue;
-    const F = R.fine(e), gaps = e.nodes.map(q => { const t = q.j[0] === 'T'; let w = t ? 22 : 9; if (q.j[0] === 'X') { const o = (R.junctions.get(q.j) || []).find(b => b.e !== e.id); if (o) w = R.edge(o.e).half + 3; } return [q.s - w, q.s + w]; });
+    const LN = REG_LINES[e.cls]; if (!LN) continue;
+    const F = R.fine(e), lines = LN(e), taper = REG.mod?.MOTORWAY?.TAPER ?? 300;
+    const gaps = e.cls === 'motorway' ? [[-1, taper], [F.L - taper, F.L + 1]] : e.nodes.map(q => { const t = q.j[0] === 'T'; let w = t ? 22 : q.j[0] === 'I' ? 11 : 9; if (q.j[0] === 'X') { const o = (R.junctions.get(q.j) || []).find(b => b.e !== e.id); if (o) w = R.edge(o.e).half + 3; } return [q.s - w, q.s + w]; });
+    if (e.cls === 'ramp') gaps.push(e.exit ? [-1, 200] : [F.L - 200, F.L + 1]);
     for (let s = 0; s < F.n - 1; s++) {
       const x0 = F.X[s] - E.ox, z0 = F.Z[s] - E.oz, x1 = F.X[s + 1] - E.ox, z1 = F.Z[s + 1] - E.oz;
       if (Math.max(Math.abs(x0), Math.abs(z0), Math.abs(x1), Math.abs(z1)) > m) continue;
@@ -181,8 +209,8 @@ function regLines() {
       const l0 = Math.hypot(x1 - x0, z1 - z0) || 1, t0x = (x1 - x0) / l0, t0z = (z1 - z0) / l0, nb = Math.min(F.n - 1, s + 2);
       const l1 = Math.hypot(F.X[nb] - F.X[s + 1], F.Z[nb] - F.Z[s + 1]) || 1, t1x = nb > s + 1 ? (F.X[nb] - F.X[s + 1]) / l1 : t0x, t1z = nb > s + 1 ? (F.Z[nb] - F.Z[s + 1]) / l1 : t0z;
       const strip = (off, w) => quad(x0 - t0z * (off + w), z0 + t0x * (off + w), x0 - t0z * (off - w), z0 + t0x * (off - w), x1 - t1z * (off + w), z1 + t1x * (off + w), x1 - t1z * (off - w), z1 + t1x * (off - w));
-      strip(e.half - 1.5, 0.075); strip(-(e.half - 1.5), 0.075);
-      if (Math.floor(sm) % 9 < 3) strip(0, 0.065);
+      yr = F.H[s];
+      for (const [off, dash, every] of lines) if (!dash || Math.floor(sm) % every < dash) strip(off, dash ? 0.065 : 0.075);
     }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
@@ -191,6 +219,7 @@ function regLines() {
     END_LINE.mesh = new THREE.Mesh(g, END_LINE.mat); END_LINE.mesh.frustumCulled = false; END_LINE.mesh.receiveShadow = true; END_LINE.mesh.renderOrder = 1; scene.add(END_LINE.mesh);
   } else { END_LINE.mesh.geometry.dispose(); END_LINE.mesh.geometry = g; }
   END_LINE.mesh.visible = true;
+  regDeckMeshes(); regBarrier();
   regSigns();
 }
 // a town's name board: white, a black edge, its name
@@ -207,13 +236,13 @@ function regSigns() {
   if (AI_WK) return;
   const E = END, R = REG.R, m = HALF - 20, list = [];                 // [key, x, z, rot, height]
   for (const e of R.edgesIn(E.ox - m, E.oz - m, E.ox + m, E.oz + m)) {
-    const F = R.fine(e);
-    for (const dir of [1, -1]) {
-      const L = R.lim(e, dir), off = e.half + 1.8;
+    const F = R.fine(e), sk = R.skips ? R.skips(e) : [];
+    for (const dir of e.oneway ? [1] : [1, -1]) {                       // (#391: a one-way road, its way only)
+      const L = R.lim(e, dir), off = e.half + (e.cls === 'motorway' ? 3 : 1.8);
       const put = (key, i, h) => {
         const a = clamp(i, 0, F.n - 2), tx = (F.X[a + 1] - F.X[a]) * dir, tz = (F.Z[a + 1] - F.Z[a]) * dir, l = Math.hypot(tx, tz) || 1;
-        const x = F.X[i] - E.ox - tz / l * off, z = F.Z[i] - E.oz + tx / l * off;
-        if (Math.abs(x) < m && Math.abs(z) < m && !e.nodes.some(q => Math.abs(q.s - i * F.ds) < 14)) list.push([key, x, z, Math.atan2(-tx, -tz), h]);
+        const x = F.X[i] - E.ox - tz / l * off, z = F.Z[i] - E.oz + tx / l * off, s = i * F.ds;
+        if (Math.abs(x) < m && Math.abs(z) < m && !e.nodes.some(q => Math.abs(q.s - s) < 14) && !sk.some(q => s > q[0] - 20 && s < q[1] + 20)) list.push([key, x, z, Math.atan2(-tx, -tz), h]);
       };
       for (let k = 1; k < F.n; k++) {
         const i = dir > 0 ? k : F.n - 1 - k, prev = i - dir;
@@ -224,12 +253,20 @@ function regSigns() {
           if (near) put('n:' + t.name, clamp(i + 8 * dir, 0, F.n - 1), 1.7);
         }
       }
+      if (e.cls === 'motorway') for (const q of e.nodes) {               // (#391: an exit's boards, 1 km and 400 m before it; the limit again after a way on)
+        if (q.j[0] !== 'D') continue;
+        const i = Math.round(q.s / F.ds);
+        if (q.j.endsWith('1')) { const k = clamp(i + Math.round(150 / F.ds), 0, F.n - 1); put('v' + L[k], k, 2); continue; }
+        const r = (R.junctions.get(q.j) || []).map(b => R.edge(b.e)).find(f => f.cls === 'ramp'); if (r?.town == null) continue;
+        for (const back of [1000, 400]) put(`x:${back}:${R.towns[r.town].name}`, clamp(i - Math.round(back / F.ds), 0, F.n - 1), 2.4);
+      }
     }
   }
   if (END_SIGN.group) { scene.remove(END_SIGN.group); for (const c of END_SIGN.group.children) c.dispose(); }
   const G = END_SIGN.group = new THREE.Group(); G.name = 'region signs'; scene.add(G);
   const geo = END_SIGN.geo ||= { pole: new THREE.CylinderGeometry(0.04, 0.04, 1, 6).translate(0, 0.5, 0), disc: new THREE.CircleGeometry(0.42, 28), tri: new THREE.PlaneGeometry(0.95, 0.95), board: new THREE.PlaneGeometry(0.5, 0.62), back: new THREE.CircleGeometry(0.42, 28).rotateY(Math.PI) };
   geo.name ||= new THREE.PlaneGeometry(1.5, 0.56); geo.nameBack ||= new THREE.PlaneGeometry(1.5, 0.56).rotateY(Math.PI);
+  geo.exit ||= new THREE.PlaneGeometry(3.2, 1.3); geo.exitBack ||= new THREE.PlaneGeometry(3.2, 1.3).rotateY(Math.PI);
   const poleMat = END_SIGN.pole ||= new THREE.MeshStandardMaterial({ color: 0x8a8d90, roughness: 0.5, metalness: 0.4 });
   const backMat = END_SIGN.back ||= new THREE.MeshStandardMaterial({ color: 0x777a7e, roughness: 0.6, metalness: 0.3 });
   const items = list.map(([key, x, z, rot, h]) => ({ key, x, z, rot, h, y: heightAt(x, z) }));
@@ -241,13 +278,13 @@ function regSigns() {
     Mi.castShadow = true; Mi.receiveShadow = true; G.add(Mi);
   };
   const front = (it, d) => v.set(it.x - Math.sin(it.rot + Math.PI) * d, it.y + it.h, it.z - Math.cos(it.rot + Math.PI) * d);
-  inst(geo.pole, poleMat, items, it => { v.set(it.x, it.y - 0.1, it.z); sc.set(1, it.h + 0.1 + (it.key[0] === 'n' ? 0.28 : 0.42), 1); });
+  inst(geo.pole, poleMat, items, it => { v.set(it.x, it.y - 0.1, it.z); sc.set(1, it.h + 0.1 + (it.key[0] === 'n' ? 0.28 : it.key[0] === 'x' ? 0.65 : 0.42), 1); });
   for (const key of new Set(items.map(it => it.key))) {
-    const nm = key[0] === 'n', mat = END_SIGN.mats.get(key) || new THREE.MeshStandardMaterial({ map: nm ? regNameTex(key.slice(2)) : endSignTex(key), roughness: 0.55 });
+    const nm = key[0] === 'n', ex = key[0] === 'x', mat = END_SIGN.mats.get(key) || new THREE.MeshStandardMaterial({ map: nm ? regNameTex(key.slice(2)) : ex ? regExitTex(key) : endSignTex(key), roughness: 0.55 });
     END_SIGN.mats.set(key, mat);
     const its = items.filter(it => it.key === key);
-    inst(nm ? geo.name : geo.disc, mat, its, it => { front(it, 0.05); sc.set(1, 1, 1); });
-    inst(nm ? geo.nameBack : geo.back, backMat, its, it => { front(it, 0.045); sc.set(1, 1, 1); });
+    inst(nm ? geo.name : ex ? geo.exit : geo.disc, mat, its, it => { front(it, 0.05); sc.set(1, 1, 1); });
+    inst(nm ? geo.nameBack : ex ? geo.exitBack : geo.back, backMat, its, it => { front(it, 0.045); sc.set(1, 1, 1); });
   }
 }
 // the world around a road's point, built whole (a start, a jump)
@@ -268,8 +305,9 @@ function regBuild(p) {
 // on a road's point, heading its way, in the right-hand lane
 function regPlace(p) {
   if (!p || typeof p !== 'object') p = REG.R.start;
+  if (p.e.oneway && p.dir < 0) p = { ...p, dir: 1 };                   // (#391: a one-way road, its way; the right lane of a motorway, a ramp's one)
   const E = END, F = REG.R.fine(p.e), i = clamp(Math.round(p.i), 0, F.n - 2), a = p.dir > 0 ? i : i + 1, b = p.dir > 0 ? i + 1 : i;
-  const tx = F.X[b] - F.X[a], tz = F.Z[b] - F.Z[a], l = Math.hypot(tx, tz) || 1, lane = p.e.half / 2 - 0.4;
+  const tx = F.X[b] - F.X[a], tz = F.Z[b] - F.Z[a], l = Math.hypot(tx, tz) || 1, lane = p.e.cls === 'motorway' ? 1.75 : p.e.oneway ? 0 : p.e.half / 2 - 0.4;
   const x = F.X[i] - E.ox - tz / l * lane, z = F.Z[i] - E.oz + tx / l * lane, t = Math.atan2(tx, tz);
   resetCar(x, z, t); lap.prev.copy(car.pos);
   camFwd.set(Math.sin(t), 0, Math.cos(t)); camPos.copy(car.pos).addScaledVector(camFwd, -8).add(v1.set(0, 3, 0)); camLook.copy(car.pos);
@@ -290,11 +328,11 @@ function regRestart() {
 }
 // back on the nearest road where the car is (R, Enter after a wreck): a new run from there
 function regRespawn() {
-  const E = END, R = REG.R, x = car.pos.x + E.ox, z = car.pos.z + E.oz, nr = R.nearest(x, z, 400);
+  const E = END, R = REG.R, x = car.pos.x + E.ox, z = car.pos.z + E.oz, nr = R.nearest(x, z, 400, car.pos.y);
   if (E.run && !E.run.over && endDist() > 20) regOver('reset');
   const F = nr && R.fine(nr.e);
   let p = REG.cur;
-  if (nr) { const i = clamp(Math.round(nr.i), 1, F.n - 2), dir = (F.X[i + 1] - F.X[i - 1]) * fwd.x + (F.Z[i + 1] - F.Z[i - 1]) * fwd.z >= 0 ? 1 : -1; p = { e: nr.e, i, dir }; }
+  if (nr) { const i = clamp(Math.round(nr.i), 1, F.n - 2), dir = nr.e.oneway || (F.X[i + 1] - F.X[i - 1]) * fwd.x + (F.Z[i + 1] - F.Z[i - 1]) * fwd.z >= 0 ? 1 : -1; p = { e: nr.e, i, dir }; }
   if (!p) p = R.start;
   REG.cur = p; regPlace(p); regFollow(); regRunStart();
 }
@@ -339,11 +377,14 @@ function regRoadName(e) {
   if (!e) return 'off the road';
   const T = REG.R.towns;
   if (e.cls === 'main') return `${T[e.ends[0].town].name} – ${T[e.ends[1].town].name}`;
+  if (e.cls === 'motorway' && e.W) return `${e.W.name} motorway, to ${T[e.ends[1].town].name}`;   // (#391)
+  if (e.cls === 'ramp' && e.W) return e.exit ? `exit to ${T[e.town].name}` : `onto the ${e.W.name} motorway`;
   const m = REG.R.edge(e.ends[0].edge);
   return `local road${e.ends[1] ? '' : ' (no through road)'} off ${T[m.ends[0].town].name} – ${T[m.ends[1].town].name}`;
 }
 // the town ahead on this road, and how far
 function regTownAhead() {
+  if (REG.cur?.e.cls === 'motorway' && REG.cur.e.W) return regExitAhead(REG.cur);      // (#391: its next exit)
   const c = REG.cur; if (!c || c.e.cls !== 'main') return null;
   const F = REG.R.fine(c.e), t = REG.R.towns[c.e.ends[c.dir > 0 ? 1 : 0].town], m = (c.dir > 0 ? F.n - 1 - c.i : c.i) * F.ds;
   return { name: t.name, m };
@@ -386,10 +427,10 @@ function regMap() {
   mapB = { x0: car.pos.x - span / 2, z0: car.pos.z - span / 2, s, ox: 16, oz: 16 };
   c.clearRect(0, 0, W, mapCv.height);
   const wx0 = car.pos.x + E.ox - span / 2, wz0 = car.pos.z + E.oz - span / 2, wx1 = wx0 + span, wz1 = wz0 + span;
-  const roads = span <= 5000 ? R.edgesIn(wx0, wz0, wx1, wz1) : R.mains.filter(e => e.bb[0] <= wx1 && e.bb[2] >= wx0 && e.bb[1] <= wz1 && e.bb[3] >= wz0);
+  const roads = span <= 5000 ? R.edgesIn(wx0, wz0, wx1, wz1) : R.mains.concat((R.motorways || []).map(W => W.a)).filter(e => e.bb[0] <= wx1 && e.bb[2] >= wx0 && e.bb[1] <= wz1 && e.bb[3] >= wz0);
   c.lineJoin = 'round'; c.lineCap = 'round';
-  for (const cls of ['local', 'main']) {
-    c.strokeStyle = cls === 'main' ? 'rgba(255,230,190,.75)' : 'rgba(200,205,215,.5)'; c.lineWidth = cls === 'main' ? Math.max(2.5, Math.min(8, 12 * s)) : Math.max(1.5, Math.min(5, 7 * s));
+  for (const cls of ['local', 'ramp', 'main', 'motorway']) {           // (#391: motorways blue, over the rest)
+    c.strokeStyle = REG_MAP[cls][0]; c.lineWidth = Math.max(REG_MAP[cls][1], Math.min(REG_MAP[cls][2], REG_MAP[cls][3] * s));
     c.beginPath();
     for (const e of roads) {
       if (e.cls !== cls) continue;
@@ -421,4 +462,140 @@ function regCard(grid) {
   b.title = 'A region of 100 × 100 km: towns, the main roads between them, local roads, their junctions. Drive anywhere (- and = zoom the map).';
   b.addEventListener('click', () => { b.blur(); regStart(END.reg ? endNewSeed() : last || endNewSeed()); });
   grid.append(b);
+}
+
+// ---------- the motorway (#391): its bridges, their decks, its barrier, its exits ----------
+Object.assign(REG_RAD, { motorway: END_RAD, ramp: 20 });              // (the ground shaped for them out to so far)
+// the minimap's road classes: a colour, its line's least and greatest width (px) and width per metre
+const REG_MAP = { motorway: ['rgba(120,185,255,.9)', 3, 10, 16], main: ['rgba(255,230,190,.75)', 2.5, 8, 12], ramp: ['rgba(120,185,255,.75)', 1.5, 4, 8], local: ['rgba(200,205,215,.5)', 1.5, 5, 7] };
+// the bridges' decks in the world: BRIDGES (the car drives on them: surfaceAt) and, for those the stretch is on, TRACK's
+// (aiRoad: the network's road heights). In the world's metres, so again whenever the stretch is (endShift's too).
+function regDecks() {
+  const E = END, R = REG.R; BRIDGES.length = 0;
+  if (!R.bridgesIn) return;
+  const m = HALF + 40;
+  for (const b of R.bridgesIn(E.ox - m, E.oz - m, E.ox + m, E.oz + m)) {
+    const D = R.deck(b);
+    BRIDGES.push({ cx: D.cx - E.ox, cz: D.cz - E.oz, tx: D.tx, tz: D.tz, halfL: D.halfL, halfW: D.halfW, top: D.top, gr: D.gr, low: D.low, ux: D.ux, uz: D.uz, abut: D.top - D.low + 0.6, kind: 'region', over: D.over, mainOver: b.mainOver });
+  }
+  regBarrierPts();
+  if (TRACK?.open && REG.pe) {
+    const on = new Set(REG.pe.map(e => e.id));
+    TRACK.bridges = BRIDGES.filter(D => D.over.some(id => on.has(id))).map(D => ({ x: D.cx, z: D.cz, uOver: 0, halfL: D.halfL, ramp: 0, reach: 0, kind: 'region' }));
+  }
+}
+// their meshes: a concrete deck with an asphalt top, parapets with a rail, an abutment at each end down to the road under
+// it, and a pier in the motorway's median under a main road's bridge
+function regDeckMeshes() {
+  if (REG.deckG) { scene.remove(REG.deckG); REG.deckG.traverse(o => o.geometry?.dispose()); }
+  const G = REG.deckG = new THREE.Group(); G.name = 'region bridges'; scene.add(G);
+  const M = REG.deckMat ||= { conc: new THREE.MeshStandardMaterial({ color: 0xb4ada2, roughness: 0.92 }), road: new THREE.MeshStandardMaterial({ color: 0x404245, roughness: 0.88 }), rail: new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.4, metalness: 0.6 }) };
+  const box = (w, h, l, mat, x, y, z, parent) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), mat); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; parent.add(o); return o; };
+  for (const D of BRIDGES) {
+    if (D.kind !== 'region') continue;
+    const g = new THREE.Group(); g.position.set(D.cx, D.top, D.cz); g.rotation.y = Math.atan2(D.tx, D.tz); G.add(g);
+    const p = new THREE.Group(); p.rotation.x = -Math.atan(D.gr); g.add(p);
+    const L = 2 * D.halfL, W = 2 * D.halfW, ab = D.top - D.low + 0.5 + Math.abs(D.gr) * D.halfL;
+    box(W, 1, L, [M.conc, M.conc, M.road, M.conc, M.conc, M.conc], 0, -0.5, 0, p);
+    for (const sg of [1, -1]) {
+      box(0.35, 0.95, L, M.conc, sg * (D.halfW - 0.175), 0.475, 0, p);
+      box(0.08, 0.08, L, M.rail, sg * (D.halfW - 0.175), 1.05, 0, p);
+      // the abutment: the deck's width at the top, wider down to the ground as the bank of the road on it spreads
+      const X0 = D.halfW + 0.8, X1 = X0 + Math.min(18, 2.5 * ab), sh = new THREE.Shape([new THREE.Vector2(-X1, -1 - ab), new THREE.Vector2(X1, -1 - ab), new THREE.Vector2(X0, -1), new THREE.Vector2(-X0, -1)]);
+      const ag = new THREE.ExtrudeGeometry(sh, { depth: 1.6, bevelEnabled: false }); ag.translate(0, 0, sg * (D.halfL - 0.8) - 0.8);
+      const am = new THREE.Mesh(ag, M.conc); am.castShadow = am.receiveShadow = true; p.add(am);
+    }
+    if (D.mainOver) {                                                  // (the pier: along the motorway, in its median)
+      const h = D.top - 1 - D.low + 0.3, pier = box(1, h, 2 * D.halfW / Math.max(0.5, Math.abs(D.tx * D.uz - D.tz * D.ux)), M.conc, D.cx, D.low - 0.3 + h / 2, D.cz, G);
+      pier.rotation.y = Math.atan2(D.ux, D.uz);
+    }
+  }
+}
+// the barrier down the motorway's median (a concrete one, 0.8 m high), not where it narrows into its towns: its points in
+// the world, 2 m apart (REG.bar: runs of { x, z, nx, nz (its right), y }), with the decks (regDecks: everywhere, the
+// module's too: the car meets it)
+function regBarrierPts() {
+  const E = END, R = REG.R, m = HALF - 10, SEP = REG.mod?.MOTORWAY?.SEP ?? 7, runs = REG.bar = [];
+  for (const W of R.motorways || []) {
+    if (!W.g || W.bb[0] > E.ox + m || W.bb[2] < E.ox - m || W.bb[1] > E.oz + m || W.bb[3] < E.oz - m) continue;
+    const G = R.fine(W), g = W.g; let run = null;
+    for (let i = 0; i < G.n; i += 2) {
+      const x = G.X[i] - E.ox, z = G.Z[i] - E.oz;
+      if (Math.abs(x) > m || Math.abs(z) > m || g.off[i] < SEP - 0.5) { run = null; continue; }
+      if (!run) runs.push(run = []);
+      run.push({ x, z, nx: g.NX[i], nz: g.NZ[i], y: surfaceAt(x, z, G.H[i] + 0.5) });
+    }
+  }
+}
+// the car against it (collideGates', each step): its corners kept 0.3 m off the barrier's middle on the side it is on
+function regBarrierHit(ax, az, lx_, lz_) {
+  if (!REG.bar?.length) return;
+  let best = null, bd = 64;
+  for (const run of REG.bar) for (let k = 0; k < run.length - 1; k++) {
+    const p = run[k], q = run[k + 1], ex = q.x - p.x, ez = q.z - p.z, l2 = ex * ex + ez * ez || 1, t = clamp(((car.pos.x - p.x) * ex + (car.pos.z - p.z) * ez) / l2, 0, 1);
+    const d = (car.pos.x - p.x - ex * t) ** 2 + (car.pos.z - p.z - ez * t) ** 2; if (d < bd) { bd = d; best = { p, t, ex, ez }; }
+  }
+  if (!best) { REG.barSide = 0; return; }
+  const { p, t } = best, bx = p.x + best.ex * t, bz = p.z + best.ez * t;
+  if (Math.abs(car.pos.y - p.y) > 2.5) return;                         // (on a deck over it, or under one)
+  const nx = p.nx, nz = p.nz, dc = (car.pos.x - bx) * nx + (car.pos.z - bz) * nz;
+  const side = Math.abs(dc) > 0.4 || !REG.barSide ? Math.sign(dc) || 1 : REG.barSide; REG.barSide = side;
+  let pen = 0;
+  for (const [u, w] of [[CAR_HW, CAR_ZF], [-CAR_HW, CAR_ZF], [CAR_HW, CAR_ZR], [-CAR_HW, CAR_ZR]]) {
+    const cx = car.pos.x + lx_ * u + ax * w, cz = car.pos.z + lz_ * u + az * w;
+    pen = Math.max(pen, 0.3 - ((cx - bx) * nx + (cz - bz) * nz) * side);
+  }
+  if (pen <= 0) return;
+  const sx = nx * side, sz = nz * side, vn = car.vel.x * sx + car.vel.z * sz;
+  car.pos.x += sx * pen; car.pos.z += sz * pen;
+  if (vn >= 0) return;
+  const jn = -vn * 1.25, tx = -sz, tz = sx; car.vel.x += sx * jn; car.vel.z += sz * jn;   // (off it, a little bounce; along it, concrete's rub)
+  const vt = car.vel.x * tx + car.vel.z * tz, f = Math.sign(vt) * Math.min(Math.abs(vt), 0.4 * jn);
+  car.vel.x -= tx * f; car.vel.z -= tz * f;
+  if (jn > 2.5) car.w.y *= 0.6;
+}
+function regBarrier() {
+  const pos = [], P = [[-0.3, 0], [-0.1, 0.8], [0.1, 0.8], [0.3, 0]];   // (its section: across, up)
+  for (const run of REG.bar || []) {
+    let q = null;
+    for (const c of run) {
+      if (q) for (let k = 0; k < 3; k++) {
+        const [a0, b0] = P[k], [a1, b1] = P[k + 1], v = (o, a, b) => [o.x + o.nx * a, o.y + b, o.z + o.nz * a];
+        pos.push(...v(q, a0, b0), ...v(c, a0, b0), ...v(q, a1, b1), ...v(q, a1, b1), ...v(c, a0, b0), ...v(c, a1, b1));
+      }
+      q = c;
+    }
+  }
+  if (REG.barMesh) { scene.remove(REG.barMesh); REG.barMesh.geometry.dispose(); REG.barMesh = null; }
+  if (!pos.length) return;
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+  REG.barMat ||= new THREE.MeshStandardMaterial({ color: 0xc2bcb2, roughness: 0.9, side: THREE.DoubleSide });
+  REG.barMesh = new THREE.Mesh(geo, REG.barMat); REG.barMesh.castShadow = REG.barMesh.receiveShadow = true; REG.barMesh.name = 'region barrier'; scene.add(REG.barMesh);
+}
+// off the region (regOff's): its decks (a course's world builds its own) and their meshes, the barrier
+function regDecksOff() {
+  BRIDGES.length = 0;
+  for (const k of ['deckG', 'barMesh']) if (REG[k]) { scene.remove(REG[k]); REG[k].traverse(o => o.geometry?.dispose()); REG[k] = null; }
+}
+// an exit's board (x:<m>:<town>): green, the town, EXIT and how far
+function regExitTex(key) {
+  if (END_SIGN.tex.has(key)) return END_SIGN.tex.get(key);
+  const [, m, ...rest] = key.split(':'), name = rest.join(':');
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 208; const g = cv.getContext('2d');
+  g.fillStyle = '#0b7a3e'; g.fillRect(0, 0, 512, 208); g.strokeStyle = '#fff'; g.lineWidth = 8; g.strokeRect(10, 10, 492, 188);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  let f = 72; g.font = `bold ${f}px Arial, sans-serif`; while (g.measureText(name).width > 430 && f > 28) g.font = `bold ${--f}px Arial, sans-serif`;
+  g.fillText(name, 256, 80);
+  g.font = 'bold 40px Arial, sans-serif'; g.fillText(`EXIT ↗  ${m >= 1000 ? m / 1000 + ' km' : m + ' m'}`, 256, 158);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; END_SIGN.tex.set(key, t); return t;
+}
+// on the motorway: its next exit, and how far (else its end's town)
+function regExitAhead(c) {
+  const R = REG.R, F = R.fine(c.e), s = c.i * F.ds;
+  for (const q of c.e.nodes) {
+    if (q.s <= s || q.j[0] !== 'D' || !q.j.endsWith('0')) continue;
+    const r = (R.junctions.get(q.j) || []).map(b => R.edge(b.e)).find(f => f.cls === 'ramp');
+    if (r) return { name: 'exit ' + R.towns[r.town].name, m: q.s - s };
+  }
+  return { name: R.towns[c.e.ends[1].town].name, m: F.L - s };
 }

@@ -713,12 +713,39 @@ then networks trained on routes they have never seen, motorways with their bridg
     local roads, so it is the same whichever tiles were built.
   - **Limits each way**: 90 on a main road, 70 on a local one, 50 in a town, lower before a tight bend (the endless road's
     rule: what the bend takes at 4 m/s² across, posted as far before it as 3 m/s² slows to it, lifted 25 m after it).
+  - **The motorway** (#391, `R.motorways`; `test/region-motorway.test.mjs`): one across the region, west to east, between
+    the biggest towns near those edges, through points 2.5 km apart, straightened until no bend is under 900 m; the towns
+    it would run through are left out (the others keep their roads: a main road's dice are its towns' numbers from before).
+    A dual carriageway: two one-way edges (`oneway`; `W0a` along it, `W0b` back, each with its points in its own way), each
+    two 3.5 m lanes with 2 m shoulders, their middles 7 m either side of a median with a concrete barrier, coming together
+    over the last 300 m into its towns. Its heights are the hills averaged over ±400 m (grades of 2 % or so); 130 km/h, 90
+    then 50 into its towns.
+  - **Road classes** (`ROADS`): motorway (a carriageway: 11 m, two lanes, 130), main (12 m, a lane each way, 90), local
+    (7 m, 70), ramp (8 m, one lane, one-way, 70; 50 over an exit's last 100 m): each with its width, the bed levelled
+    across, its limit and how gently a pinned height eases in.
+  - **Bridges** (`R.bridges`, `R.deck`): a main road crosses the motorway once, at 50° or more, on a bridge (none runs
+    within 45 m of it elsewhere; local roads never cross it): the main road over it where the hills have it the higher
+    (pinned 7 m above the motorway), else the motorway over it (pinned 7 m above the main road's own height). The deck is
+    the road on it between its two ends (their very points and heights: it slopes with the road, `gr`); the ground is
+    shaped for the road under it, not for the road on it (`R.skips`), and between the two roads' beds it is one bank from
+    the one to the other (no wall of earth where each met the hills); the deck is long enough for the road under it and
+    its bed to pass whole, its skew too.
+  - **Interchanges** (`R.interchanges`): diamonds at some of those crossings, 5 km apart at least, none within 2.5 km of
+    the motorway's ends: on each side an exit ramp leaving the carriageway 450 m before the bridge and ending at a T
+    junction on the main road 75 m out, and an entry ramp from there back onto it 450 m after. A ramp's heights are the
+    motorway's for its first 120 m, then eased to the main road's. Junctions `D<k><a|b><0|1>` (a ramp off or onto a
+    carriageway) and `I<k><a|b>` (its end on the main road).
 - **In the sim** (`scripts/patches/region.py`, `region-block.js`): the endless road's moving world (`END.on`, `END.reg`)
   with the region's roads: each cell of a strip coming into the world shaped by the road whose asphalt edge is nearest
   (its height, flat across the bed, the bank back into the hills; asphalt within its half width), the main roads' lines
   stopping short of the junctions, signs on the right each way (the limit where it changes, the town's name board where it
-  starts), trees kept off every road. `TRACK` is the road the car is on (120 m behind, 450 ahead, on through each junction
-  the straightest way); once the car has left it (a turn at a junction) the nearest road becomes it. The card has the
+  starts), trees kept off every road. On the motorway (#391): its lane lines and edges, the barrier (solid: a car that
+  hits it slides along it, `regBarrierHit` from `collideGates`), the limit again after each way on, an exit's green boards
+  1 km and 400 m before it (the town); the bridges' decks are solid (`BRIDGES`: the car drives over them, the road under
+  goes under), concrete, with parapets, an abutment at each end and a pier in the median under a main road's; the
+  minimap draws motorways and ramps blue. `TRACK` is the road the car is on (120 m behind, 450 ahead, on through each
+  junction the straightest way, on along the same road when it goes on, never a one-way road the wrong way); once the
+  car has left it (a turn at a junction, an exit) the nearest road at the car's height becomes it. The card has the
   distance driven, the time, the road (the two towns of a main road, "local road off ..."), the limit, the next tight
   bend and the town ahead; **−** and **=** zoom the minimap from 600 m to the whole 100 km. **R** puts the car on the
   nearest road, **T** back at the start (the town nearest the middle). Replays follow the car as on the endless road.
@@ -730,7 +757,8 @@ then networks trained on routes they have never seen, motorways with their bridg
     its turns and its record for the car; **Drive it** (Enter) puts the car at A facing the way.
   - **Planned** through the junctions, the quickest at the roads' limits (90 on main roads, 70 on local ones, 50 within a
     town's radius), over the main roads and the local roads of A's and B's tiles only: the same route whichever other
-    tiles were built. A point is a town (its middle) or a road's metres: `T12`, `m40@1234` (`R.pointKey`).
+    tiles were built. A point is a town (its middle) or a road's metres: `T12`, `m40@1234` (`R.pointKey`; `W0a@30000` on
+    the motorway, #391). The motorway's 130 and its ramps count: a long route takes it.
   - **Driven**: `TRACK` is the route's stretch (on through each junction the way it goes, `rtWalks`; past B the
     straightest way), the minimap draws it (blue, A green, B red), the panel under the card says the next turn ("↰ left
     700 m", onto which road) and the card the route's clock, what is left and the record. A car that leaves the route
@@ -742,7 +770,7 @@ then networks trained on routes they have never seen, motorways with their bridg
     `sim.routeRun(network)` (from A until B; docs/simulator.md). region-gen.js is inside `carsim.mjs` (`__REGION_GEN`).
   - A network's feelers (`rays`) read the distance to the stretch, so at a junction they see the route's road only, and
     end at the edge of the road the car is on (a local road's 3.5 m, `aiHalfW`).
-- **Not yet**: the motorway, bridges, rooms on it (route records on the server come with them). No training on
+- **Not yet**: rooms on it (route records on the server come with them). No training on
   it in the lab (as the endless road: **Drive it** drives the lab's network along the stretch: the route's way at each
   junction on a route, else the straightest).
 

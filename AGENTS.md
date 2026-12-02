@@ -40,7 +40,7 @@ See README.md for the layout. Notes:
   the view turned with the mouse staying turned until Escape (#387: `lookBack`, the hint `#lookHint`; Escape is the view's
   before a replay's) `look-back.py`,
   a region, a road network 100 km on a side (#388: the endless road's world with the region's roads, `END.reg`; the code is
-  `region-block.js`, the roads `public/sim/region-gen.js`) `region.py`,
+  `region-block.js`, the roads `public/sim/region-gen.js`; #391: its motorway, bridges and ramps, the decks' grade in `deckAt`) `region.py`,
   routes in a region from A to B (#390: the region's map, F; the route driven, `REG.route`, its turns and records; the code is
   `route-block.js`, the planner `R.route` in region-gen.js) `routes.py`,
   traffic on a region's roads (#392: each car's route, `T.rt`, and way, `T.way`; the rules at junctions, `rgtCtl`, `rgtHold`; the code
@@ -112,6 +112,17 @@ See README.md for the layout. Notes:
   `R.pointKey` of A and B: a re-plan (the car left the route) changes its legs, never its key. region-gen.js is built into
   the simulator module (`moduleAsValue` in `lib/sim-module/build.mjs`: `__REGION_GEN`, which `regLoad` takes first): keep it
   plain top-level declarations with no imports, or the module's build throws.
+- A region's motorway (#391, README: A region): edges are classes (`ROADS`: motorway, main, local, ramp) and may be
+  one-way (`oneway`: a carriageway, a ramp): **anything that walks the roads goes through `R.branches(e, i, dir, back)`
+  or skips the wrong way itself** (`back`: the way behind the car, which follows them backwards: `regWalk`'s). A
+  carriageway has no `ctrl`: its points are the motorway's middle (`W.g`, kept) moved out by `W.g.off` along `W.g.NX/NZ`,
+  and its heights are the middle's (`fine` makes them so): a ramp's end is one of those very points. Heights depend one
+  way only: the motorway's on the main roads' coarse heights at its bridges (`b.low`, made with the region), a main
+  road's on the motorway's fine ones (over it), a ramp's on both: never call `fine(main)` from the motorway's. A bridge's
+  deck (`R.deck`) is a `BRIDGES` entry with a grade (`gr`: the top at `a` along it is `top + gr * a`, `deckAt` and
+  `aiRoad`): anything else reading a deck's height must add it. The ground is not shaped for a road where it is on a deck
+  (`R.skips`, `regRoads`), and `regDecks` makes `BRIDGES` (and `TRACK.bridges` for those the stretch is on, and the
+  barrier's points, `REG.bar`, which `collideGates` keeps the car off) whenever the stretch is made, so a shift moves them. Local roads stay off the motorway, its ramps and a main road's bridge (200 m).
 - A region (#388, `region.py` + `region-block.js`, README: A region) is the endless road's world (`END.on`) with `END.reg`
   set: the region's functions take over at the top of the endless road's (`endFill`'s roads, `endSlice`, `endLines`,
   `endFollow`, `endBuild`, `endPlace`, `endLap`, `endHud`, `endLim`...): **a new endless-road function that reads the one

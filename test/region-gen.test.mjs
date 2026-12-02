@@ -69,7 +69,7 @@ test('roads keep their bends, their tiles, their grades; local roads stay off th
 });
 
 test('limits each way: 50 in a town, the road\'s own outside, lower in a tight bend, posted before it', () => {
-  const lims = new Set([30, 50, 70, 90, 110]);
+  const lims = new Set([30, 50, 70, 90, 110, 130]);
   for (const e of roads) for (const dir of [1, -1]) {
     const L = R.lim(e, dir), F = R.fine(e);
     assert.ok(L.every(v => lims.has(v) && v <= ROADS[e.cls].lim));
@@ -114,7 +114,7 @@ test('routes from A to B: legs that join, the quickest at the limits, the same w
     const h = ro.legs[k + 1]; if (h) assert.ok(near(pos(g.e, g.b), pos(h.e, h.a)), `legs ${k} and ${k + 1} meet`);
   });
   assert.ok(Math.abs(L - ro.L) < 1e-6 && ro.L > Math.hypot(far.x - t0.x, far.z - t0.z));
-  assert.ok(ro.t > ro.L / 25 && ro.t < ro.L / 13.8, `${ro.t} s at the limits`);
+  assert.ok(ro.t > ro.L / (130 / 3.6) && ro.t < ro.L / 13.8, `${ro.t} s at the limits`);   // (#391: a motorway's 130 at most)
   // no quicker way through one of its towns: every leg's own road between its junctions is the one planned
   const turns = S.routeTurns(ro);
   assert.equal(turns.length, ro.legs.length); assert.equal(turns.at(-1).turn, 'arrive');

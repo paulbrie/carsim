@@ -691,6 +691,41 @@ seeing it) and the others' cars and the room's ghost aren't drawn.
   the same road, the same run, to the digit. Saved networks run on a road of 3 km: the RS 6's figure-8 one (no hidden
   layer) went 54 km without a mistake; the X7 Sprint's best (16 hidden units, 33.3 s on Sprint) was wrecked after 0.9 km.
 
+## A region (#388)
+
+A road network 100 km on a side to drive anywhere in: the menu's **Region** (beside the Endless road; a click while on one
+gives another). The first of the steps towards networks of roads (ticket #388: routes from A to B with their records next,
+then networks trained on routes they have never seen, motorways with their bridges, traffic, a real place: Cluj-Napoca).
+
+- **From a seed** (`public/sim/region-gen.js`, the same in the browser and in node; `test/region-gen.test.mjs`):
+  - **Towns** in most 5 km cells (about 270), each with a made-up name and a size (the 50 km/h zone around its middle).
+  - **Main roads** between neighbouring towns (the Gabriel graph: none crosses another as a straight line; then the
+    shortest links until every town can be reached): about 4,000 km, winding gently (a smooth sideways offset, none at
+    the ends; never tighter than 90 m), 12 m wide with their lines. Several meet at a town's middle, a square of asphalt.
+    Two that still cross meet at an X junction, or, crossing too flat, the shorter goes straight.
+  - **Local roads**, built a 2.5 km tile at a time when the car comes near (each tile from its own seed and the main roads
+    alone, so the same whenever it is asked for): up to three a tile, 7 m wide, no lines, from a T junction on a main road
+    to another main road or to a dead end, always inside their tile. One that would run along a main road, cross a road
+    too flat (under 35°) or turn tighter than 30 m is left out.
+  - **Heights**: the countryside's hills under each road, averaged over ±80 m along it (as the endless road's), pinned
+    where roads meet: a town's height for its roads, the mean of two main roads where they cross, the main road's where a
+    local one joins or crosses it, eased in over 200 m (120 on a local road). A main road's heights never depend on the
+    local roads, so it is the same whichever tiles were built.
+  - **Limits each way**: 90 on a main road, 70 on a local one, 50 in a town, lower before a tight bend (the endless road's
+    rule: what the bend takes at 4 m/s² across, posted as far before it as 3 m/s² slows to it, lifted 25 m after it).
+- **In the sim** (`scripts/patches/region.py`, `region-block.js`): the endless road's moving world (`END.on`, `END.reg`)
+  with the region's roads: each cell of a strip coming into the world shaped by the road whose asphalt edge is nearest
+  (its height, flat across the bed, the bank back into the hills; asphalt within its half width), the main roads' lines
+  stopping short of the junctions, signs on the right each way (the limit where it changes, the town's name board where it
+  starts), trees kept off every road. `TRACK` is the road the car is on (120 m behind, 450 ahead, on through each junction
+  the straightest way); once the car has left it (a turn at a junction) the nearest road becomes it. The card has the
+  distance driven, the time, the road (the two towns of a main road, "local road off ..."), the limit, the next tight
+  bend and the town ahead; **−** and **=** zoom the minimap from 600 m to the whole 100 km. **R** puts the car on the
+  nearest road, **T** back at the start (the town nearest the middle). Replays follow the car as on the endless road.
+- **Not yet**: routes and their records, the motorway, bridges, traffic, rooms on it, the simulator module's
+  `createSim({ region })`. No training on it (as the endless road: **Drive it** drives the lab's network along the
+  stretch, the straightest way at each junction).
+
 ## Normal driving and traffic (#383)
 
 The TNN lab trains a network to race round a course. **Driving: normal** (the Training group's select; `AI_CFG.style`) trains
@@ -1071,7 +1106,7 @@ browser ─ /race/[room] (React) ──postMessage── iframe /sim/index.html?
   `public/sim/index.html`, `public/sim/engine.js` and `public/sim/models/*.glb.gz`, with three.js
   0.160 served from `public/sim/vendor` instead of a CDN. Its multiplayer hooks are in one block
   (`MULTIPLAYER` in `engine.js`); `scripts/patches/` re-applies them to a new drop of the sim:
-  `node scripts/extract-engine.mjs new.html /tmp/x && python3 scripts/patches/mp-hooks.py /tmp/x/engine.js scripts/patches/mp-block.js && python3 scripts/patches/track-shape.py /tmp/x && python3 scripts/patches/gates.py /tmp/x && python3 scripts/patches/cameras.py /tmp/x && python3 scripts/patches/maps.py /tmp/x && python3 scripts/patches/road-level.py /tmp/x && python3 scripts/patches/damage.py /tmp/x && python3 scripts/patches/freelook.py /tmp/x && python3 scripts/patches/glass.py /tmp/x && python3 scripts/patches/weather.py /tmp/x && python3 scripts/patches/cars.py /tmp/x && python3 scripts/patches/even.py /tmp/x && python3 scripts/patches/bridges.py /tmp/x && python3 scripts/patches/grade.py /tmp/x && python3 scripts/patches/skids.py /tmp/x && python3 scripts/patches/grounds.py /tmp/x && python3 scripts/patches/autopilot.py /tmp/x && python3 scripts/patches/pause.py /tmp/x && python3 scripts/patches/circuits.py /tmp/x && python3 scripts/patches/contacts.py /tmp/x && python3 scripts/patches/bridge.py /tmp/x && python3 scripts/patches/lab-stops.py /tmp/x && python3 scripts/patches/tires.py /tmp/x && python3 scripts/patches/live.py /tmp/x && python3 scripts/patches/tracks.py /tmp/x && python3 scripts/patches/setup.py /tmp/x && python3 scripts/patches/net-laps.py /tmp/x && python3 scripts/patches/preview.py /tmp/x && python3 scripts/patches/keep.py /tmp/x && python3 scripts/patches/follow.py /tmp/x && python3 scripts/patches/sound.py /tmp/x && python3 scripts/patches/watch.py /tmp/x && python3 scripts/patches/net-save.py /tmp/x && python3 scripts/patches/hud.py /tmp/x && python3 scripts/patches/sees.py /tmp/x && python3 scripts/patches/smoke.py /tmp/x && python3 scripts/patches/cards.py /tmp/x && python3 scripts/patches/nosand.py /tmp/x && python3 scripts/patches/nobuggy.py /tmp/x && python3 scripts/patches/scenery.py /tmp/x && python3 scripts/patches/wheel.py /tmp/x && python3 scripts/patches/road-ahead.py /tmp/x && python3 scripts/patches/endless.py /tmp/x && python3 scripts/patches/look-marks.py /tmp/x && python3 scripts/patches/traffic.py /tmp/x && python3 scripts/patches/replay-world.py /tmp/x && python3 scripts/patches/look-back.py /tmp/x` (ui.py, which only adds to index.html, before live.py).
+  `node scripts/extract-engine.mjs new.html /tmp/x && python3 scripts/patches/mp-hooks.py /tmp/x/engine.js scripts/patches/mp-block.js && python3 scripts/patches/track-shape.py /tmp/x && python3 scripts/patches/gates.py /tmp/x && python3 scripts/patches/cameras.py /tmp/x && python3 scripts/patches/maps.py /tmp/x && python3 scripts/patches/road-level.py /tmp/x && python3 scripts/patches/damage.py /tmp/x && python3 scripts/patches/freelook.py /tmp/x && python3 scripts/patches/glass.py /tmp/x && python3 scripts/patches/weather.py /tmp/x && python3 scripts/patches/cars.py /tmp/x && python3 scripts/patches/even.py /tmp/x && python3 scripts/patches/bridges.py /tmp/x && python3 scripts/patches/grade.py /tmp/x && python3 scripts/patches/skids.py /tmp/x && python3 scripts/patches/grounds.py /tmp/x && python3 scripts/patches/autopilot.py /tmp/x && python3 scripts/patches/pause.py /tmp/x && python3 scripts/patches/circuits.py /tmp/x && python3 scripts/patches/contacts.py /tmp/x && python3 scripts/patches/bridge.py /tmp/x && python3 scripts/patches/lab-stops.py /tmp/x && python3 scripts/patches/tires.py /tmp/x && python3 scripts/patches/live.py /tmp/x && python3 scripts/patches/tracks.py /tmp/x && python3 scripts/patches/setup.py /tmp/x && python3 scripts/patches/net-laps.py /tmp/x && python3 scripts/patches/preview.py /tmp/x && python3 scripts/patches/keep.py /tmp/x && python3 scripts/patches/follow.py /tmp/x && python3 scripts/patches/sound.py /tmp/x && python3 scripts/patches/watch.py /tmp/x && python3 scripts/patches/net-save.py /tmp/x && python3 scripts/patches/hud.py /tmp/x && python3 scripts/patches/sees.py /tmp/x && python3 scripts/patches/smoke.py /tmp/x && python3 scripts/patches/cards.py /tmp/x && python3 scripts/patches/nosand.py /tmp/x && python3 scripts/patches/nobuggy.py /tmp/x && python3 scripts/patches/scenery.py /tmp/x && python3 scripts/patches/wheel.py /tmp/x && python3 scripts/patches/road-ahead.py /tmp/x && python3 scripts/patches/endless.py /tmp/x && python3 scripts/patches/look-marks.py /tmp/x && python3 scripts/patches/traffic.py /tmp/x && python3 scripts/patches/replay-world.py /tmp/x && python3 scripts/patches/look-back.py /tmp/x && python3 scripts/patches/region.py /tmp/x` (ui.py, which only adds to index.html, before live.py).
   Gates are 6 m tall (banner foot ~5 m) and fade to 25% when the camera comes within 6–15 m of one.
   The detailed models' driver's-seat camera sits 0.3 m ahead of (and 5 cm above) the driver's eyes.
   Eight of the detailed cars, the **Jaguar XJR** (X308), the **Mercedes-AMG SL 63**, the
@@ -1264,6 +1299,7 @@ A redeploy restarts the process: races in progress end, and the browsers reconne
 | `scripts/patches/nobuggy.py` | only the cars with a 3D model: the buggy, the GR Supra, the 760i and the Cayenne S out of the lists and the specs; the sim starts on the RS 6 |
 | `scripts/patches/road-ahead.py` | the road ahead as network inputs: its sides, its tilt and the climb to it at 6, 15, 30, 50 and 100 m |
 | `scripts/patches/endless.py`, `endless-block.js` | the endless road: one road from a seed, built ahead of the car as the world moves with it; runs by distance |
+| `public/sim/region-gen.js`, `scripts/patches/region.py`, `region-block.js` | a region: a road network 100 km on a side from a seed (towns, main and local roads, junctions, heights, limits), driven in the endless road's moving world (#388) |
 | `scripts/patches/traffic.py`, `traffic-block.js` | normal driving in the lab (its lane, the speed limits, the car ahead: the input `lead`) and the endless road's traffic, both ways, each model driven by its own normal-driving network (#383) |
 | `scripts/patches/replay-world.py` | a replay in the world it was driven in: the endless road's world follows the replay's car and comes back; the tape dropped when the world is another; the tire marks whole at a move of the world (#384) |
 | `scripts/patches/look-marks.py` | the look-ahead marks (the blue spheres, the road's bars) drawn where the car looks, between course points: they hopped a metre at a time and flickered (#382) |

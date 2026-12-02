@@ -39,9 +39,11 @@ See README.md for the layout. Notes:
   a replay in the world it was driven in (#384: the endless road's world follows the replay's car, `endAround`; the tape of one world, `rpWorld`) `replay-world.py`,
   the view turned with the mouse staying turned until Escape (#387: `lookBack`, the hint `#lookHint`; Escape is the view's
   before a replay's) `look-back.py`,
+  a region, a road network 100 km on a side (#388: the endless road's world with the region's roads, `END.reg`; the code is
+  `region-block.js`, the roads `public/sim/region-gen.js`) `region.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, replay-world, look-back, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, replay-world, look-back, region, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes
@@ -97,6 +99,18 @@ See README.md for the layout. Notes:
   A buffer of positions moved wholesale at a shift (the skid marks') must name its whole range to three.js
   (`clearUpdateRanges`, `addUpdateRange(0, …)`): `needsUpdate` alone sends only the ranges already waiting, and the rest
   stayed 16 m off.
+- A region (#388, `region.py` + `region-block.js`, README: A region) is the endless road's world (`END.on`) with `END.reg`
+  set: the region's functions take over at the top of the endless road's (`endFill`'s roads, `endSlice`, `endLines`,
+  `endFollow`, `endBuild`, `endPlace`, `endLap`, `endHud`, `endLim`...): **a new endless-road function that reads the one
+  road (`END.X`, `END.Z`, `endGrow`, `END.bends`) needs its region side too**, or it reads a road that isn't there.
+  `END.sCar` and `END.sl` are then points of the stretch (`TRACK.pts`; `REG.pe` / `REG.pi` / `REG.pd` say which road,
+  point and way each is), so `endLim(s)`, `aiLimits` and the pace notes read the stretch as they read the road's.
+  The roads come from `public/sim/region-gen.js` (no DOM, no THREE: loaded on demand, tested in node; the hills come in
+  as `terrain`, the sim's `endTerrain`). Keep it deterministic and **order-free**: a tile's local roads come from its seed
+  and the main roads alone and stay inside it, a main road's heights never depend on local roads (a test builds tiles in
+  two orders and compares). A road's metre points (`fine`) are made when asked and dropped for the latest 400: never keep
+  one and assume it is still the cached one. The tiles of roads (`edgesIn`) are the interface an importer of a real
+  place (Cluj-Napoca, OpenStreetMap and an elevation map) will give the same edges and junctions through.
 - The endless road (#380, `endless.py` + `endless-block.js`): while `END.on` the world's origin is `END.ox` / `END.oz` (a
   cell's ground is at x + END.ox, z + END.oz) and `endShift` moves everything by whole 16 m chunks: **anything new that keeps
   a position in the world between frames (a mesh, a particle, a remembered point) must be moved there too**, or it jumps 16 m.

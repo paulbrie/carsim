@@ -85,7 +85,7 @@ rep("""    line(ROAD_HALF - 0.45, 0, 0, 0.15, '#f2f0e8'); line(-(ROAD_HALF - 0.4
 rep("""  BRIDGES.push({ cx: X.x, cz: X.z, tx: X.tx, tz: X.tz, halfL: X.halfL, halfW: 3.6, top, abut: top - bed + 0.6, kind: X.kind });""",
     """  const hw = ROAD ? ROAD_HALF + 0.6 : 3.6, FT = hw + 1.4, CW = hw + 1.9;   // deck, ramp top, cutting bed (half-widths)
   BRIDGES.push({ cx: X.x, cz: X.z, tx: X.tx, tz: X.tz, halfL: X.halfL, halfW: hw, top, abut: top - bed + 0.6, kind: X.kind });""")
-rep("""      if (as < Lc[sd] && du < 5.5 + 12) {""", """      if (as < Lc[sd] && du < CW + 12) {""")
+rep("""      if (as < Lc[sd] + ext[sd] && du < 5.5 + 12) {""", """      if (as < Lc[sd] + ext[sd] && du < CW + 12) {""")
 rep("""        if (du < 5.5) { B[k] = t; C[k] = Math.max(C[k], 0.35); }
         else B[k] = Math.min(B[k], t + (du - 5.5) / 1.5);""",
     """        if (du < CW) { B[k] = t; C[k] = Math.max(C[k], 0.35); }

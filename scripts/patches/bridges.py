@@ -58,7 +58,8 @@ span("// Bridge earthworks: ramps up to the abutments on the over-pass, a flat c
 // road's own height RAMP m out (up to 1.5 x RAMP, for 8%) to the deck. Under-pass of a crossing: a cutting, CUT m below the ground at
 // the crossing under the deck, on even grades of at most 7% in and out, banks of 1 in 1.5; the deck stands
 // CLEAR m above its bed (4 m under the girders). A gully bridge digs its wash and ramps up the same way.
-const CUT = 2.4, CLEAR = 5.0;
+// Two underpasses of the road less than CUT_JOIN m apart along it, nothing bridged between, share one cutting (#378).
+const CUT = 2.4, CLEAR = 5.0, CUT_JOIN = 150;
 // 0 → 1 at one even grade, rounded off over the first and last e (zero slope at both ends)
 const evenRamp = (t, e) => {
   t = clamp(t, 0, 1); const v = 1 / (1 - e);
@@ -85,14 +86,26 @@ function buildEmbankments(X) {
     h = hAlong(X.uUnder, sg * Lc[i]); Lc[i] = clamp(F + Math.max(0, h - bed) / 0.07, 24, 45);
     hu[i] = hAlong(X.uUnder, sg * Lc[i]);          // the road's height where the cutting ends (not where it was measured from): no step there
   }
+  // (#378) the nearest other underpass on either side, close and nothing bridged between: the two cuttings meet halfway at the
+  // mean of their beds, so the road between goes from one bed to the other instead of climbing out and back down
+  const near = [Infinity, Infinity], ext = [0, 0];               // ext: past the halfway point, so no cell is left between them
+  if (!gully) for (const Y of TRACK.bridges) {
+    if (Y === X || Y.uUnder == null) continue;
+    const d = arcDist(Y.uUnder, X.uUnder), D = Math.abs(d), i = d < 0 ? 0 : 1;
+    const between = u => { const s = arcDist(u, X.uUnder); return s * d > 0 && Math.abs(s) < D; };
+    if (D > CUT_JOIN || D >= near[i] || TRACK.bridges.some(Z => between(Z.uOver) || (Z !== X && Z !== Y && Z.uUnder != null && between(Z.uUnder)))) continue;
+    near[i] = D; Lc[i] = D / 2; ext[i] = 4;
+    hu[i] = (X.bed0 + Y.bed0) / 2;
+  }
+  const LcM = Math.max(45, Lc[0], Lc[1]);
   const over = [], under = [];
   P.forEach((p, i) => { const u = i / n, so = arcDist(u, X.uOver), su = gully ? 99 : arcDist(u, X.uUnder);
-    if (Math.abs(so) < a0 + RAMP * 1.5 + 6) over.push([p.x, p.z, i]); if (Math.abs(su) < 52) under.push([p.x, p.z, i]); });
+    if (Math.abs(so) < a0 + RAMP * 1.5 + 6) over.push([p.x, p.z, i]); if (Math.abs(su) < LcM + 7) under.push([p.x, p.z, i]); });
   // [distance to the course, arc distance from u0 along it], measured between course points (alongCourse)
   const nearest = (list, x, z, u0) => { let bd = 1e9, bi = -1; for (const [px, pz, i] of list) { const d = (px - x) ** 2 + (pz - z) ** 2; if (d < bd) { bd = d; bi = i; } }
     if (bi < 0) return [1e5, 0];
     const [a, b, t] = alongCourse(bi, x, z); return [Math.hypot(x - lerp(P[a].x, P[b].x, t), z - lerp(P[a].z, P[b].z, t)), arcDist((a + t) / n, u0)]; };
-  const R0 = Math.max(a0 + RAMP * 1.5 + 14, gully ? 0 : 45 + 16), rc = Math.ceil(R0 / CELL);
+  const R0 = Math.max(a0 + RAMP * 1.5 + 14, gully ? 0 : LcM + 16), rc = Math.ceil(R0 / CELL);
   const hRoad = new Map(under.map(([x, z, i]) => [i, Bat(x, z)]));         // the road's own height along the under-road, before the cutting
   for (let j = Math.max(1, cj0 - rc); j <= Math.min(N - 1, cj0 + rc); j++) for (let i = Math.max(1, ci0 - rc); i <= Math.min(N - 1, ci0 + rc); i++) {
     const x = -HALF + i * CELL, z = -HALF + j * CELL, k = j * V + i;
@@ -102,7 +115,7 @@ function buildEmbankments(X) {
       if (wd > 0) { B[k] = Math.min(B[k], lerp(B[k], bed, wd)); C[k] = Math.max(C[k], 0.25 * wd); if (wd > 0.15) RM[k] = 0; }   // the wash bed is never paved
     } else {
       const [du, su] = nearest(under, x, z, X.uUnder), as = Math.abs(su), sd = su < 0 ? 0 : 1;
-      if (as < Lc[sd] && du < 5.5 + 12) {          // the cutting: the road at its grade, banks of 1 in 1.5 up to the ground
+      if (as < Lc[sd] + ext[sd] && du < 5.5 + 12) {          // the cutting: the road at its grade, banks of 1 in 1.5 up to the ground
         // the cutting's bed at its grade, and over its last 10 m the road's own cross-fall (banking) coming back in, so it meets the road beyond it
         const cross = (B[k] - (hRoad.get(((Math.round(X.uUnder * n + su / ds)) % n + n) % n) ?? B[k])) * (1 - smooth(clamp((Lc[sd] - as) / 10, 0, 1)));
         const t = (as <= F ? bed : bed + (hu[sd] - bed) * evenRamp((as - F) / (Lc[sd] - F), 0.25)) + cross;
@@ -171,6 +184,11 @@ rep("""document.getElementById('eUndoSmooth').addEventListener('click', () => {"
 document.getElementById('eUndoSmooth').addEventListener('click', () => {""")
 rep("""updatePreview(); showShape(); flash('Smoothing undone', '#fff', 1.5);""", """updatePreview(); showShape(); flash('Undone', '#fff', 1.5);""")
 
+# (#378) each underpass's bed noted before any of them digs: two close ones share a cutting
+rep("""  BRIDGES.length = 0;
+  for (const X of TRACK.bridges) buildEmbankments(X);""", """  BRIDGES.length = 0;
+  for (const X of TRACK.bridges) X.bed0 = B[Math.round((X.z + HALF) / CELL) * V + Math.round((X.x + HALF) / CELL)] - CUT;   // (#378) as the ground is before any digs
+  for (const X of TRACK.bridges) buildEmbankments(X);""")
 open(ep, 'w').write(s)
 h = open(hp).read()
 for a, b in [("""<div class="tools"><button data-tool="wp">Waypoints</button><button data-tool="bridge">Bridges</button></div>""",

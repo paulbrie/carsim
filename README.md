@@ -208,6 +208,11 @@ A bridge reshapes the course around it (`scripts/patches/bridges.py`):
   (it used to aim at the height where it was first measured, up to 35 cm off: a step a car hit at speed),
   and over its last 10 m the road's banking comes back in (it was flat to the end, then banked: a step
   at the road's edge on a bend just past an underpass).
+- **Two underpasses close together share one cutting** (#378): when the road passes under two bridges less
+  than 150 m apart along it, with nothing bridged between, their cuttings meet halfway at the mean of their
+  beds, so the road between goes from one bed to the other at an even grade. It used to climb out of the
+  first cutting to the ground's height and back down into the second: on Trefoil, between the two bridges
+  after checkpoint 2, a 3.6 m hump in 124 m is now a steady 2.25 m rise.
 
 On the Figure-8 map: the deck went from 4.4 m above the ground to 5 m over a 2.3 m cutting (1.7 m lower),
 and the ramps from S-curves peaking at 10-11% to an even 8% and 6.6%.

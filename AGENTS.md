@@ -61,6 +61,10 @@ See README.md for the layout. Notes:
   (a saved network's owner from `nets.info`'s `owner`): it is for signed-in pages only, the public ones show no pictures.
 - Bridges' earthworks (`scripts/patches/bridges.py`, after even.py): a bridged crossing keeps its two branches'
   heights apart (`bridgedCrossing`): any profile code that brings crossing branches to one height must skip it.
+  Two underpasses of the road less than `CUT_JOIN` (150 m) apart, nothing bridged between, share one cutting (#378): each
+  bridge's `bed0` is noted before any earthworks (the ground at its crossing − `CUT`), and each cutting ends halfway at the
+  mean of the two (`Lc`, `hu`, 4 m more, `ext`, so no cell between is missed). A change to how deep a cutting is must
+  change `bed0` with it.
 - The scenery (#376, `scenery.py`): trees, pines, bushes and rocks are built with the circuit (`buildScenery` from
   `buildCircuit`) from the world's noise and the course's scenery strokes (ops tree, pine, bush, rock, clear, wild: no terrain,
   `applyOp` skips them); the solid ones are met in `collideGates` (`scnCollide`), so every place that steps the car (the

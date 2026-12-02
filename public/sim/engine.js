@@ -6566,7 +6566,7 @@ function endCard(grid) {
   grid.append(b);
 }
 // may it be driven now: alone, or in a race room outside races (as the autopilot); not the map editor, nor watching
-const endCan = () => !MP.edit && !MP.watch && !MP.spectator && !ed.on && aiAllowed();
+const endCan = () => !MP.edit && !MP.watch && !MP.spectator && !MP.region && !ed.on && aiAllowed();
 // its button (the rail's Endless road, ui.js): on it, or back to the track
 const endBtn = document.createElement('button');
 if (!AI_WK) {
@@ -6575,7 +6575,7 @@ if (!AI_WK) {
   endBtn.addEventListener('click', e => { e.currentTarget.blur(); if (END.on) endLeave(); else if (endCan()) endStart(trkGet('carsim.endless')?.seed || endNewSeed()); else flash('Not during a race', '#ffd88a', 1.5); });
   document.body.append(endBtn);
   setInterval(() => {
-    const show = END.on || endCan(), t = END.on ? '∞ Back to the track' : '∞ Endless road';
+    const show = !MP.region && (END.on || endCan()), t = END.on ? '∞ Back to the track' : '∞ Endless road';
     if ((endBtn.style.display !== 'none') !== show) endBtn.style.display = show ? '' : 'none';
     if (endBtn.textContent !== t) { endBtn.textContent = t; endBtn.classList.toggle('on', END.on); }
   }, 250);
@@ -6610,8 +6610,8 @@ const regDataLoad = async () => REG.dmod ||= await import(new URL('region-data.j
 const regLoad = async () => REG.mod ||= typeof __REGION_GEN !== 'undefined' ? __REGION_GEN : await import(new URL('region-gen.js', import.meta.url).href);   // (#390: the module's own)
 const regKm = m => endKm(m);
 // the region from the menu (seed: the region; a new one if none; '@name': a real place's)
-async function regStart(seed) {
-  if (!endCan() || REG.busy) return;
+async function regStart(seed, room) {
+  if (!(room ? MP.region : endCan()) || REG.busy) return;
   REG.busy = true; showBusy('Building the region…');
   try {
     seed = String(seed || endNewSeed());
@@ -6619,7 +6619,7 @@ async function regStart(seed) {
     else { const mod = await regLoad(); if (!REG.R || REG.R.seed !== seed) REG.R = mod.createRegion({ seed, terrain: endTerrain }); }
   } catch (e) { REG.busy = false; showBusy(''); flash('The region could not be built: ' + e.message, '#ff8a7a', 4); return; }
   REG.busy = false; showBusy('');
-  if (!endCan()) return;
+  if (MP.region ? !room || seed !== MP.region : room || !endCan()) { if (MP.region) regStart(MP.region, true); return; }   // (#393: the room's region, as it is now)
   if (AI.training) aiTrain(false);
   if (AI.preview) aiPreviewEnd();
   if (!END.on) {
@@ -6923,7 +6923,7 @@ function regRestart0() {
   if (REG.route && rtRestart()) return;                              // (#390: the route again from A)
   if (rp.on) stopReplay();
   repairAll(); clearSkids(); clearParticles();
-  const st = REG.R.start;
+  const st = mpRegSpot();                                              // (#393: in a room, each driver's own place)
   regBuild(st); regPlace(st);
   refreshChunks(car.pos.x, car.pos.z); updateFar();
   lap.started = false; lap.time = 0; lap.next = 0; lap.lastGate = -1; lap.splits = []; lap.invalid = false; lap.missed = [];
@@ -7017,7 +7017,7 @@ function regHud() {
     <div style="font-size:11px;opacity:.8;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${mpEsc(regRoadName(c?.e))}">${END.off > 12 ? 'off the road' : mpEsc(regRoadName(c?.e))}</div>${REG.R.real ? `<div style="font-size:10px;opacity:.55" title="${mpEsc(REG.R.attribution)}">© OpenStreetMap contributors · Copernicus DEM</div>` : ''}${who}${!more ? '' : `
     <div class="row" style="font-size:12px;margin-top:4px"><span>${t > 1 ? Math.round(m / t * 3.6) : 0} km/h average</span><span>${REG.R.km} × ${REG.R.km} km</span></div>
     <div class="row" style="font-size:12px${R?.fast > 0.5 ? ';color:#ffb27a' : ''}"><span>over the limit ${R ? R.fast.toFixed(1) : '0.0'} s</span><span>map: − / =</span></div>
-    ${rgtRow()}<div class="row" style="margin-top:6px"><button type="button" data-reg="new" title="Another region">New region</button><button type="button" data-reg="restart" title="Back to the start (T)">Restart</button></div>`}`;
+    ${MP.region ? mpRegRows() : rgtRow()}<div class="row" style="margin-top:6px">${MP.region ? '' : '<button type="button" data-reg="new" title="Another region">New region</button>'}<button type="button" data-reg="restart" title="Back to the start (T)">Restart</button></div>`}`;
   rtCard(more);                                                        // (#390)
   document.getElementById('nav').style.top = (timerEl.offsetHeight + 24) + 'px';
   drawDamage();
@@ -7029,7 +7029,7 @@ function regHud() {
   const town = ta ? `<br><span style="white-space:pre;opacity:.85">→ ${mpEsc(ta.name)} ${pad(ta.m >= 1000 ? (ta.m / 1000).toFixed(1) + ' km' : Math.round(ta.m / 10) * 10 + ' m', 7)}</span>` : '';
   const html = R && R.over === 'wrecked' ? 'R: back on the road' : `${sign} <span style="white-space:pre;${fast ? 'color:#ff6a5a;font-weight:700' : 'opacity:.75'}">${fast ? 'SLOW DOWN' : 'limit    '}</span>${bend}${town}${rtHint()}`;
   const de = document.getElementById('dist'); if (de.dataset.end !== html) { de.dataset.end = html; de.innerHTML = html; }
-  regMap();
+  regMap(); mpRegMap();                                                // (#393: the other drivers on it)
 }
 // the minimap: the roads around the car (REG_ZOOMS[REG.zoom] across; the local ones up to 5 km), the towns, the car
 function regMap() { regMap0(); rgtMap(mapCtx); rgtLamps(); }           // (#392)
@@ -7811,6 +7811,7 @@ function rgtFar(T, near) {
 }
 // all of them afresh (the region's start, a jump): a third in the world around ours, the others out of sight
 function rgtReset() {
+  if (MP.region) return;                                               // (#393: none in a room's region)
   TRAF.rnd = endRng(END.seed + '/traffic'); TRAF.brains.clear();
   const keys = trafKeys(), r = TRAF.rnd;
   for (let k = 0; k < TRAF.reg; k++) { const T = trafTake(keys[Math.floor(r() * keys.length)], 1); rgtFar(T, k < Math.ceil(TRAF.reg / 3)); }
@@ -8035,6 +8036,81 @@ function rgtLamps(all) {
   }
 }
 function rgtOff() { if (RGT.sig) { scene.remove(RGT.sig); RGT.sig = null; } RGT.lamps.length = 0; }
+
+// ---------- a region in a race room (#393): the room's region, driven together ----------
+// A room is on a map or on a region (the hub's room.region, a seed: ?region= when the page loads the sim, `region {seed}`
+// after). On a region every sim builds it from the seed (regStart), and its car goes to the room in the region's own
+// metres (the world's origin added: END.ox / END.oz), marked with the seed (`rg`: the hub drops a state of another
+// world). The others' states are kept as they come (pe.buf: the region's metres) and drawn where that is in our
+// world, when it is within it (mpNear); the minimap and the card have them at any distance. A driver's own endless
+// road or region, in a room on a map, stays apart as before (mpHere: nothing sent, nobody shown).
+MP.region = MP.on && /^[a-z0-9]{1,12}$/.test(MPQ.get('region') || '') ? MPQ.get('region') : null;
+MP.spawn = Math.max(0, Math.floor(+MPQ.get('spawn') || 0)) % 8;
+// is this sim in the room's world: on its region, or (a room on a map) not off on a road or a region of its own
+function mpHere() { return MP.region ? !!END.reg && REG.seed === MP.region : !END.on; }
+// a car's latest state is inside our world (a region's: the 400 m around us)
+function mpNear(B) {
+  if (!END.on) return true;
+  const S = B[B.length - 1]; return !!S && Math.abs(S.p[0] - END.ox) < HALF - 12 && Math.abs(S.p[2] - END.oz) < HALF - 12;
+}
+// our car's place as the room has it: the world's own metres
+function mpWorldPos() { const p = car.pos.toArray(); if (END.on) { p[0] += END.ox; p[2] += END.oz; } return p; }
+// the room goes onto a region, another one, or back to its map (seed null): the others' states were another world's
+function mpRegion(seed) {
+  seed = typeof seed === 'string' && /^[a-z0-9]{1,12}$/.test(seed) ? seed : null;
+  if (seed === MP.region && (!seed || REG.busy || (END.reg && REG.seed === seed))) return;
+  MP.region = seed;
+  for (const pe of MP.peers.values()) pe.buf.length = 0;
+  if (seed) regStart(seed, true);
+  else if (END.on) mpGrid(MP.spawn);                                    // (back on the room's track: each on a place of the grid, not all on one)
+}
+// where a driver starts in the room's region: the region's start, each 9 m ahead of the one before (as they came in)
+function mpRegSpot() {
+  const st = REG.R.start; if (!MP.region || !MP.spawn) return st;
+  const F = REG.R.fine(st.e);
+  return { ...st, i: clamp(st.i + st.dir * MP.spawn * 9 / F.ds, 2, F.n - 3) };
+}
+// onto the road behind another driver (the room's panel: Go to), the world built there
+function mpGoto(id) {
+  const pe = MP.peers.get(id), S = pe && pe.buf[pe.buf.length - 1];
+  if (!MP.region || !mpHere() || MP.hold) return;
+  if (!S) { flash('That driver is not on the road yet', '#ffd88a', 2); return; }   // (their last place, however old: a tab in the background says nothing)
+  const R = REG.R, nr = R.nearest(S.p[0], S.p[2], 300);
+  if (!nr) { flash(`${pe.name} is far from any road`, '#ffd88a', 2); return; }
+  const F = R.fine(nr.e), i0 = clamp(Math.round(nr.i), 1, F.n - 2), gap = Math.max(1, Math.round(12 / F.ds));
+  mpV.set(0, 0, 1).applyQuaternion(mpQa.fromArray(S.q));
+  const dir = (F.X[i0 + 1] - F.X[i0 - 1]) * mpV.x + (F.Z[i0 + 1] - F.Z[i0 - 1]) * mpV.z >= 0 ? 1 : -1;
+  let i = i0 - dir * gap; if (i < 1 || i > F.n - 2) i = i0 + dir * gap;   // (the road ends behind them: ahead of them then)
+  if (AI.drive) { AI.drive = false; aiShow(); }
+  if (REG.rt && !REG.rt.done && REG.rt.t0 != null) REG.rt.reset = true;   // (a route's run: no record with a jump, as with R)
+  repairAll(); clearSkids(); clearParticles();
+  regJump({ e: nr.e, i: clamp(i, 1, F.n - 2), dir });
+  flash(`With ${pe.name}`, '#fff', 1.5);
+}
+// the region's minimap: the others, at the edge when they are further than it shows
+function mpRegMap() {
+  if (!MP.on || !mpHere()) return;
+  const c = mapCtx, W = mapCv.width, Hh = mapCv.height, now = performance.now(), [cx, cy] = mapXY(car.pos.x, car.pos.z), m = 14;
+  for (const pe of MP.peers.values()) {
+    const S = pe.buf[pe.buf.length - 1]; if (!S || now - pe.rx > PEER_STALE) continue;
+    let [x, y] = mapXY(S.p[0] - END.ox, S.p[2] - END.oz);
+    const dx = x - cx, dy = y - cy, k = Math.min(1, (W / 2 - m) / (Math.abs(dx) || 1), (Hh / 2 - m) / (Math.abs(dy) || 1));
+    x = cx + dx * k; y = cy + dy * k;
+    c.fillStyle = hexOf(pe.col) != null ? pe.col : '#fff'; c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.globalAlpha = k < 1 ? 0.8 : 1;
+    c.beginPath(); c.arc(x, y, k < 1 ? 5.5 : 7.5, 0, TAU); c.fill(); c.stroke(); c.globalAlpha = 1;
+  }
+}
+// the card's opened part in a room: the other drivers and how far each is, the nearest first (the distance in a field
+// as wide as its widest, #368)
+function mpRegRows() {
+  if (!MP.region || !mpHere()) return '';
+  const now = performance.now(), L = [];
+  for (const pe of MP.peers.values()) { const S = pe.buf[pe.buf.length - 1]; if (S && now - pe.rx < PEER_STALE) L.push([Math.hypot(S.p[0] - END.ox - car.pos.x, S.p[2] - END.oz - car.pos.z), pe]); }
+  if (!L.length) return '<div style="font-size:11px;opacity:.7;margin-top:4px">nobody else on the road yet</div>';
+  L.sort((a, b) => a[0] - b[0]);
+  return L.map(([d, pe]) => `<div class="row" style="font-size:12px"><span style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><span style="color:${hexOf(pe.col) != null ? pe.col : '#fff'}">●</span> ${mpEsc(pe.name)}</span>`
+    + `<span style="white-space:pre">${(d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d / 10) * 10 + ' m').padStart(8)}</span></div>`).join('');
+}
 
 if (PV.id && /^[a-z0-9]{12}$/.test(PV.id)) aiPreviewStart(PV.id);      // (#336)
 
@@ -8313,8 +8389,11 @@ addEventListener('resize', () => {
           hit {id, h} · repair {id} · hits {all: {id: [h, …]}} (the others' damage: every hit so far, then each new one)
           records {map, v, ground, list} (the best laps on the room's map and ground, #304)
           ghost {key, course, ground, vehicle, name, time, trace} (a best lap's path to race against; key null: none, #310)
+          region {seed} (the room is on a region, built from the seed; null: on its map) · goto {id} (onto the road behind
+          another driver): #393, scripts/patches/region-room.py
      out: ready · s {p, q, v, st, sp, prog, lap, sk, ts} (20 Hz; sk: the four wheels' skid marks, 4 bits each, #306; ts: when, on
-          this page's clock, ms: the others draw us on it, #345)
+          this page's clock, ms: the others draw us on it, #345; on a region also rg, its seed, and p in the region's own
+          metres, #393)
           lap {lap, time, valid, splits, trace?} (every lap, raced or not: the server keeps the best valid ones; trace: the
           path of a lap better than our best, for its ghost) · finish {time, missed}
           hit {h} (our car struck: carHit's record, see bodyHit) · repair (our car as built again)
@@ -8527,6 +8606,8 @@ function mpMessage(m) {
     case 'watch': mpWatch(m.network); break;
     case 'sees': SEE.on = !!m.on; break;
     case 'focus': try { window.focus(); } catch (e) { } break;
+    case 'region': mpRegion(m.seed); break;                            // (#393: the room's region, null: its map)
+    case 'goto': mpGoto(m.id); break;                                  // (#393: onto the road behind another driver)
     case 'cover': MP.coverL = Math.max(0, Math.min(innerWidth / 2, +m.left || 0)); break;   // (#358: how far the room's panel or buttons reach in from the left, at the bottom)
   }
 }
@@ -8748,7 +8829,7 @@ function mpReplayHits(pe) {
   for (const h of MP.hits.get(pe.id) || []) bodyHit(pe.V, h, mpPeerVel(pe));
 }
 function mpSendHit(h) {
-  if (AI.training || END.on) return;
+  if (AI.training || !mpHere()) return;
   const now = performance.now();
   MP.hitBudget = Math.min(MP_HIT_RATE, (MP.hitBudget ?? MP_HIT_RATE) + (now - (MP.hitT || now)) / 1000 * MP_HIT_RATE); MP.hitT = now;
   if (MP.hitBudget < 1) return;
@@ -8772,11 +8853,13 @@ function mpCourseFrom(c, ground) {
 // the host picked another map, or it was saved since: rebuild the world on it (back on the grid if held there)
 function mpSetCourse(key, course) {
   if (!key || key === MP.courseKey) return;
+  if (MP.region && END.on) { MP.courseKey = key; END.prev.course = mpCourseFrom(course, END.prev.road ? 'road' : END.prev.course.base); return; }   // (#393: the map waits)
   MP.courseKey = key;
   COURSE = mpCourseFrom(course, ROAD ? 'road' : COURSE.base);
   SURF = SURFACES[COURSE.base]; ROAD = COURSE.road;
   showBusy('Loading the course…');
   setTimeout(() => {
+    if (MP.region && END.on) { END.prev.course = mpCourseFrom(course, END.prev.road ? 'road' : END.prev.course.base); showBusy(''); return; }   // (#393: the region came first)
     clearSkids(); regenerateWorld(); showBusy('');
     if (MP.hold && MP.slot >= 0 && !MP.spectator) mpGrid(MP.slot);
   }, 30);
@@ -8786,6 +8869,8 @@ function mpSetCourse(key, course) {
 const mpGroundNow = () => ROAD ? 'road' : COURSE.base;
 function mpGround(g) {
   if (g === 'sand') g = 'earth';                                // (#373) no sand ground
+  if (MP.region) return;                                             // (#393: a region is a road; the map's ground comes again with the map)
+  if (END.on && g === (END.prev.road ? 'road' : END.prev.course.base)) return;   // (off on a road of our own: the room's ground is the one we left)
   if (!['earth', 'road'].includes(g) || g === mpGroundNow()) return;
   if (!setSurface(g) && COURSE.bank) { clearSkids(); regenerateWorld(); }   // another ground rebuilds the world itself; the banking is set for its cornering speed
   MP.ground = g; mpApplyBest();
@@ -8889,7 +8974,7 @@ function mpFrame(dt) {
   const lead = (PEER_DELAY + MP.lag) / 1000, ks = 1 - Math.exp(-dt / 0.12);
   for (const pe of MP.peers.values()) {
     const B = pe.buf, V = pe.V;
-    const show = !END.on && B.length > 0 && now - pe.rx < PEER_STALE && !(pe.spectator && !MP.spectator && MP.phase !== 'lobby' && MP.phase !== 'results');
+    const show = mpHere() && mpNear(B) && B.length > 0 && now - pe.rx < PEER_STALE && !(pe.spectator && !MP.spectator && MP.phase !== 'lobby' && MP.phase !== 'results');
     if (show !== pe.shown) { pe.shown = show; V.vis.visible = show; if (pe.label) pe.label.visible = show; }
     if (!show) { mpPeerSkids(pe, 0); continue; }
     // the time drawn, on its clock (#345); the offset to ours eased, its time running 2% faster or slower at most, or set at once if it moved a lot
@@ -8899,6 +8984,7 @@ function mpFrame(dt) {
     const k = B.length > 1 && B[1].t <= rt ? 1 : 0, A = B[k], C = B[k + 1] || A, f = C.t > A.t ? clamp((rt - A.t) / (C.t - A.t), 0, 1.25) : 0;
     if (pe.clk) mpSpline(pe.pos, B[k - 1] || A, A, C, B[k + 2] || C, f);
     else pe.pos.set(lerp(A.p[0], C.p[0], f), lerp(A.p[1], C.p[1], f), lerp(A.p[2], C.p[2], f));   // (times as they came: a curve would make it worse)
+    if (END.on) { pe.pos.x -= END.ox; pe.pos.z -= END.oz; }             // (#393: from the region's metres to our world's)
     pe.q.copy(mpQa.fromArray(A.q)).slerp(mpQb.fromArray(C.q), Math.min(f, 1));
     pe.v = lerp(A.v, C.v, Math.min(f, 1)); pe.steer = lerp(A.st, C.st, Math.min(f, 1)); pe.spin += (C.w || 0) * dt;
     if (C !== A && C.t - A.t > 0.025e3 && !mpFar(A, C)) {                 // (not across a jump: no slide of 2 km/s)
@@ -8932,11 +9018,11 @@ function mpFrame(dt) {
   flushSkids();
   // ours, to the others
   car.wheels.forEach((W, i) => { if (i < 4) mpSkMax[i] = Math.max(mpSkMax[i], W.skid || 0); });
-  if ((MP.sendT += dt) >= 0.05 && !rp.on && !ed.on && !AI.training && !END.on) {
+  if ((MP.sendT += dt) >= 0.05 && !rp.on && !ed.on && !AI.training && mpHere()) {
     MP.sendT = 0;
-    const R = car.wheels[2];
-    mpPost({ t: 's', p: car.pos.toArray(), q: car.q.toArray(), v: car.vel.dot(fwd), st: car.steer, sp: R?.omega || 0, prog: mpProgress(), lap: lap.lapNo, sk: mpSkidsOut(), ts: Math.round(now) });
-    MP.sent.push({ t: now, x: rd2(car.pos.x), y: rd2(car.pos.y), z: rd2(car.pos.z) }); if (MP.sent.length > 30) MP.sent.shift();   // (mpLagEcho: as the server rounds them)
+    const R = car.wheels[2], wp = mpWorldPos();   // (#393: the region's metres on a region)
+    mpPost({ t: 's', p: wp, q: car.q.toArray(), v: car.vel.dot(fwd), st: car.steer, sp: R?.omega || 0, prog: END.on ? 0 : mpProgress(), lap: lap.lapNo, sk: mpSkidsOut(), ts: Math.round(now), ...(END.on ? { rg: MP.region } : {}) });
+    MP.sent.push({ t: now, x: rd2(wp[0]), y: rd2(wp[1]), z: rd2(wp[2]) }); if (MP.sent.length > 30) MP.sent.shift();   // (mpLagEcho: as the server rounds them)
   }
 }
 
@@ -8961,7 +9047,7 @@ if (MP.on) {
   document.body.classList.add('mp');
   BOTS.n = 0;
   MP.hits = new Map();
-  carHitHook = mpSendHit; carRepairHook = () => { if (!AI.training && !END.on) mpPost({ t: 'repair' }); };
+  carHitHook = mpSendHit; carRepairHook = () => { if (!AI.training && mpHere()) mpPost({ t: 'repair' }); };
   // the chat (#325): Enter opens the race page's line to write on (a wrecked car's Enter still repairs it); the keys
   // held let go, as whenever the page loses the focus (the keyups go to the page, not to us)
   const keysUp = () => { for (const k in keys) keys[k] = false; };
@@ -12597,6 +12683,7 @@ setTimeout(() => {
   Object.assign(window.__sim, { aiExport, aiImport, aiNetConfig, aiCfg: AI_CFG, aiPen: AI_PEN });   // (#351)
   Object.assign(window.__sim, { scenery: SCN, buildScenery, GRASS });   // (#376)
   Object.assign(window.__sim, { regTraffic: { RGT, set: rgtSet, ctl: rgtCtl, light: rgtLight, hold: rgtHold, nextJ: rgtNextJ, signs: rgtSigns } });   // (#392)
+  Object.assign(window.__sim, { mpRoom: { here: mpHere, region: mpRegion, goto: mpGoto, spot: mpRegSpot } });   // (#393)
   Object.assign(window.__sim, { region: { start: regStart, REG, state: regState, zoom: regZoom, load: regLoad, place: regJump } });   // (#388)
   window.__sim.region.route = RT_API;                                  // (#390)
   Object.assign(window.__sim, { endless: { start: endStart, leave: endLeave, restart: endRestart, END, dist: endDist, best: endBest, lim: endLim, bendAhead: endBendAhead, state: endState } });   // (#380)
@@ -12613,5 +12700,6 @@ setTimeout(() => {
   if (BOTS.n) setBots(BOTS.n);
   requestAnimationFrame(t => { last = t; frame(t); });
   mpPost({ t: 'ready' });
+  if (MP.region) regStart(MP.region, true);                            // (#393)
   if (MP.edit) { document.getElementById('menu').style.display = 'none'; toggleEditor(true); MP.sig = mpEditSig(); mpPost({ t: 'sig', sig: MP.sig }); }   // the map as loaded: nothing to save yet
 }, 30);

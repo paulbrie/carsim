@@ -12,7 +12,7 @@ import { VEHICLES } from '@/lib/race/shared.mjs';
 import type { RoomView } from '@/lib/race/types';
 import type { SimCourse } from '@/lib/client/maps';
 
-export interface SimHandle { focus(): void; closeDrawers(): void; mute(): void; cover(left: number): void }
+export interface SimHandle { focus(): void; closeDrawers(): void; mute(): void; cover(left: number): void; goto(id: string): void }
 
 // onChatKey: Enter in the sim, to write in the chat (#325)
 // onDrawer: one of the sim's drawers (the car's setup, the lab) opened down its left side, or the last one closed (#332)
@@ -31,6 +31,7 @@ export const SimFrame = forwardRef<SimHandle, { room: RoomView; meId: string; co
     if (typeof window !== 'undefined') window.__simCourse = course;
     const q = new URLSearchParams({ mp: '1', ground: room.ground, weather: room.weather ?? 'clear', vehicle: mine?.vehicle ?? VEHICLES[0].key, spawn: String(Math.max(0, room.players.findIndex(p => p.id === meId))) });
     if (mine?.paint) q.set('paint', mine.paint);
+    if (room.region) q.set('region', room.region);                     // (#393: the sim goes straight onto the room's region)
     return withBase(`/sim/index.html?${q}`);
   });
 
@@ -45,6 +46,8 @@ export const SimFrame = forwardRef<SimHandle, { room: RoomView; meId: string; co
     mute() { post({ t: 'mute' }); },                                   // the sim's sound on or off (its M, #343)
     // how far the page's own things reach in from the left at the bottom (#358: the autopilot's pedals go right of them)
     cover(left: number) { if (Math.round(left) !== cover.current) { cover.current = Math.round(left); post({ t: 'cover', left: cover.current }); } },
+    // onto the road behind another driver, in the room's region (#393)
+    goto(id: string) { post({ t: 'goto', id }); frame.current?.focus(); post({ t: 'focus' }); },
   }), [post]);
 
   // from the sim
@@ -80,7 +83,9 @@ export const SimFrame = forwardRef<SimHandle, { room: RoomView; meId: string; co
     post({ t: 'init', me: meId });
     post({ t: 'cover', left: cover.current });
     post({ t: 'roster', players: room.players.map(p => ({ id: p.id, name: p.name, vehicle: p.vehicle, paint: p.paint, col: paintOf(p.vehicle, p.paint), spectator: p.spectator })) });
-    post({ t: 'ground', ground: room.ground });
+    // the room's world: a region (the sim builds it from the seed), or its map on the room's ground (#393)
+    post({ t: 'region', seed: room.region ?? null });
+    if (!room.region) post({ t: 'ground', ground: room.ground });
     post({ t: 'weather', weather: room.weather ?? 'clear' });
     if (mine && (room.phase === 'lobby' || room.phase === 'results')) post({ t: 'car', vehicle: mine.vehicle, paint: mine.paint });
     post({ t: 'phase', phase: room.phase, race: room.race, startsIn: room.startsIn, slot: mine?.slot ?? -1, laps: room.laps, spectator: mine?.spectator ?? false, elapsed: room.elapsed });

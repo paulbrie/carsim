@@ -646,7 +646,7 @@ The server keeps 2000 generations of the current chart (and a training up to 512
 ## The endless road (#380)
 
 One road that never ends, to drive, or to see how far a network gets on a road it has never seen. The rail's **Endless
-road** (alone, or in a race room outside races, as the TNN lab) leaves the room's track for it; **Back to the track** (or a
+road** (alone, or in a race room on a track outside races, as the TNN lab) leaves the room's track for it; **Back to the track** (or a
 race starting, or the room's map changing) comes back. While on it the car isn't sent to the room (the others stop
 seeing it) and the others' cars and the room's ghost aren't drawn.
 
@@ -770,7 +770,21 @@ then networks trained on routes they have never seen, motorways with their bridg
     `sim.routeRun(network)` (from A until B; docs/simulator.md). region-gen.js is inside `carsim.mjs` (`__REGION_GEN`).
   - A network's feelers (`rays`) read the distance to the stretch, so at a junction they see the route's road only, and
     end at the edge of the road the car is on (a local road's 3.5 m, `aiHalfW`).
-- **Not yet**: rooms on it (route records on the server come with them). No training on
+- **In a race room** (#393, `scripts/patches/region-room.py`, `region-room-block.js`): a room is on a track or on a
+  region. The host switches in the room's panel (**Track | Region**, with the seed: typed, or **Another**), or opens the
+  room on one from the lobby; the hub keeps only the seed (`room.region`) and every sim builds the region from it.
+  - Each driver starts at the region's start, 9 m ahead of the one before. Their cars go to the room in the region's own
+    metres (the 400 m world moves with each car, so its coordinates mean nothing to the others), marked with the seed:
+    the hub passes on only the states of the room's world (a sim still on the track, or on the region of before, is not
+    shown somewhere it isn't).
+  - The others are drawn where they are when they are inside our world (within about 190 m), with their names, damage,
+    skid marks and smoke, and can be pushed as on a track. Further away they are on the minimap (at its edge when
+    beyond it) and in the opened card, nearest first with the distance.
+  - **Go to** beside a driver in the room's panel puts our car on the road 12 m behind them (the world built there).
+  - No laps, no best laps and no races on a region yet (the races, from A to B on a route, are the next step); the
+    room's own routes, **F**, are each driver's. The endless road and a region of one's own are not offered there: the
+    region is the room's. Nor is the region's traffic: each sim's cars would be its own, seen by nobody else.
+- **Not yet**: races in a room on it (the routes' best times on the server come with them). No training on
   it in the lab (as the endless road: **Drive it** drives the lab's network along the stretch: the route's way at each
   junction on a route, else the straightest).
 

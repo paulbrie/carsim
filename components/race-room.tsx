@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSubject } from 'subjecto/react';
 import { toast } from 'sonner';
-import { Brain, Check, ChevronLeft, Crown, Flag, Link2, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Timer, Trophy, WifiOff } from 'lucide-react';
+import { Brain, Check, ChevronLeft, Crown, Flag, Link2, LogOut, MapPinned, MessageSquare, PanelLeftClose, PanelLeftOpen, Timer, Trophy, WifiOff } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -15,7 +15,7 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { DriverAvatar } from '@/components/user-menu';
 import { SimFrame, type SimHandle } from '@/components/sim-frame';
 import { PHASE_LABEL } from '@/components/lobby';
-import { GroundControl, LapsControl, TrackPicker, WeatherControl, PaintPicker, StatusBadge, VehiclePicker, fmtTime, groundName, paintOf, vehicleName } from '@/components/race-controls';
+import { GroundControl, LapsControl, TrackPicker, WeatherControl, PaintPicker, RegionSeed, StatusBadge, VehiclePicker, WorldControl, fmtTime, groundName, newRegionSeed, paintOf, vehicleName } from '@/components/race-controls';
 import { BrandMark } from '@/components/brand';
 import { ChatBox, ChatOverlay, useUnread, type ChatBoxHandle } from '@/components/chat';
 import { cn } from '@/lib/utils';
@@ -61,6 +61,10 @@ export function RaceRoom({ roomId }: { roomId: string; user: { name: string; ima
   }), [router]);
 
   const phase = room?.phase;
+  // the room's last region (#393): Track and back to Region is the same region again
+  const lastSeed = useRef<string | null>(null);
+  if (room?.region) lastSeed.current = room.region;
+  const goTo = useCallback((id: string) => { setChatOpen(false); sim.current?.goto(id); }, []);
   const mine = room?.players.find(p => p.id === me?.id);
   const isHost = !!room && room.hostId === me?.id;
 
@@ -173,16 +177,30 @@ export function RaceRoom({ roomId }: { roomId: string; user: { name: string; ima
             <div className="space-y-5 p-4">
               {tab === 'race' && (
                 <>
-                  <Players room={room} meId={me.id} />
+                  <Players room={room} meId={me.id} onGoto={mine && !mine.spectator ? goTo : undefined} />
                   <Separator />
                   <section className="space-y-4" aria-labelledby="race-settings">
                     <h2 id="race-settings" className="eyebrow text-muted-foreground">The race {isHost ? '' : <span className="tracking-normal normal-case">· set by the host</span>}</h2>
+                    {/* a track, or a region of roads driven together (#393; not offered by a server older than regions) */}
+                    {room.region !== undefined && (
+                      <WorldControl value={room.region ? 'region' : 'track'} disabled={!isHost || phase !== 'lobby'}
+                        onChange={v => send({ t: 'settings', region: v === 'region' ? lastSeed.current ?? newRegionSeed() : null })} />
+                    )}
+                    {room.region ? (
+                      <div className="space-y-2.5">
+                        <RegionSeed value={room.region} disabled={!isHost || phase !== 'lobby'} onChange={seed => send({ t: 'settings', region: seed })} />
+                        <p className="text-xs text-pretty text-muted-foreground">
+                          100 × 100 km of roads and towns, built in every driver’s sim from this seed: the same seed is the same region. Everyone drives it together and sees the others on the road and on the map (− and = zoom it).
+                        </p>
+                      </div>
+                    ) : (<>
                     <TrackPicker compact value={room.map} maps={maps.length ? maps : []} disabled={!isHost || phase !== 'lobby'} onChange={id => send({ t: 'settings', map: id })} />
                     <div className="flex flex-wrap items-center gap-3">
                       <GroundControl value={room.ground} disabled={!isHost || phase !== 'lobby'} onChange={g => send({ t: 'settings', ground: g })} />
                       <LapsControl value={room.laps} disabled={!isHost || phase !== 'lobby'} onChange={n => send({ t: 'settings', laps: n })} />
                       <span className="text-xs text-muted-foreground">laps</span>
                     </div>
+                    </>)}
                     <WeatherControl value={room.weather ?? 'clear'} disabled={!isHost || phase !== 'lobby'} onChange={w => send({ t: 'settings', weather: w })} />
                   </section>
                   {mine?.spectator && (
@@ -238,7 +256,7 @@ export function RaceRoom({ roomId }: { roomId: string; user: { name: string; ima
   );
 }
 
-function Players({ room, meId }: { room: RoomView; meId: string }) {
+function Players({ room, meId, onGoto }: { room: RoomView; meId: string; onGoto?: (id: string) => void }) {
   const sorted = useMemo(() => [...room.players].sort((a, b) => (a.slot < 0 ? 99 : a.slot) - (b.slot < 0 ? 99 : b.slot)), [room.players]);
   return (
     <section aria-labelledby="drivers" className="space-y-2">
@@ -259,6 +277,9 @@ function Players({ room, meId }: { room: RoomView; meId: string }) {
             </span>
             {!p.connected ? <Badge variant="outline" className="gap-1 text-muted-foreground"><WifiOff className="size-3" /> away</Badge>
               : p.spectator ? <Badge variant="outline">watching</Badge>
+                : room.region ? (p.id !== meId && onGoto && (
+                  <Button size="sm" variant="outline" title={`Put your car on the road behind ${p.name}`} onClick={() => onGoto(p.id)}><MapPinned /> Go to</Button>
+                ))
                 : room.phase === 'lobby' && (p.id === room.hostId ? <Badge variant="outline">host</Badge>
                   : p.ready ? <Badge className="gap-1 bg-emerald-500/20 text-emerald-300"><Check className="size-3" /> ready</Badge> : <Badge variant="secondary">not ready</Badge>)}
             {(room.phase === 'racing' || room.phase === 'countdown') && !p.spectator && (
@@ -276,6 +297,12 @@ function Players({ room, meId }: { room: RoomView; meId: string }) {
 function BestLaps({ room, meId, vehicle }: { room: RoomView; meId: string; vehicle?: string }) {
   const [records] = useSubject(records$);
   const [which, setWhich] = useState<'car' | 'all'>('car');
+  if (room.region) return (
+    <section aria-labelledby="best-laps" className="space-y-3">
+      <h2 id="best-laps" className="eyebrow text-muted-foreground">Best laps</h2>
+      <p className="text-sm text-pretty text-muted-foreground">A region has no laps. The tracks keep theirs: the host can put the room back on one (Race, Track).</p>
+    </section>
+  );
   const forCar = which === 'car' && !!vehicle;
   const here = records && records.map === room.map.id && records.ground === room.ground ? records : null;
   const ranked = (here?.list ?? []).filter(e => !forCar || e.vehicle === vehicle);
@@ -352,6 +379,8 @@ function GhostControl({ records, meId, vehicle }: { records: Records | null; meI
 }
 
 function RoomActions({ room, mine, isHost }: { room: RoomView; mine?: PlayerView; isHost: boolean }) {
+  // a region (#393): driven together, no race on it yet
+  if (room.phase === 'lobby' && room.region) return <p className="text-center text-sm text-pretty text-muted-foreground">Driving region <span className="num">{room.region}</span> together. Races here come with routes; a track has them now.</p>;
   if (room.phase === 'lobby') {
     if (isHost) {
       const waiting = room.players.filter(p => p.id !== room.hostId && !p.ready);

@@ -11,6 +11,8 @@ export type NetStatus = 'idle' | 'connecting' | 'open' | 'closed' | 'replaced' |
 
 export const status$ = new Subject<NetStatus>('idle');
 export const me$ = new Subject<Me | null>(null);
+/** the race server has rooms on a region (#393): one started before them doesn't, and the pages offer none */
+export const regions$ = new Subject<boolean>(false);
 export const rooms$ = new Subject<RoomSummary[]>([]);
 export const room$ = new Subject<RoomView | null>(null);
 export const standings$ = new Subject<{ list: Standing[]; elapsed: number; finishWindowLeft: number | null } | null>(null);
@@ -93,7 +95,7 @@ function scheduleRetry() {
 
 function handle(m: ServerMsg) {
   switch (m.t) {
-    case 'hello': me$.next(m.me); break;
+    case 'hello': me$.next(m.me); regions$.next(m.regions === true); break;
     case 'rooms': rooms$.next(m.rooms); break;
     case 'room':
       room$.next(m.room);

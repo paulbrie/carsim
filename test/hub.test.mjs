@@ -421,3 +421,55 @@ test('a network\'s lap driven at 2× or 4× (the lab\'s Drive it sped up) counts
   t += 15_200; c.message({ t: 'lap', lap: 5, time: 59, valid: true }); await settle();                // a driver's, as quick: no
   assert.deepEqual(list().map(e => [e.id, e.time]), [['tnn:local:u1', 58.5]]);
 });
+
+test('a room on a region: its seed to everyone, the cars\' states of that world alone passed on, no laps and no race there (#393)', () => {
+  const { hub, connect, advance } = setup();
+  const a = connect('a', 'Ann'), b = connect('b', 'Bob');
+  a.message({ t: 'create', name: 'Out' });
+  const id = a.last('room').room.id;
+  assert.equal(a.last('room').room.region, null);
+  b.message({ t: 'join', room: id });
+  const st = (x, rg) => ({ t: 's', p: [x, 2, 3], q: [0, 0, 0, 1], v: 10, st: 0, sp: 4, prog: 0, lap: 0, ...(rg === undefined ? {} : { rg }) });
+  a.message(st(1)); advance(LIMITS.tickMs);
+  assert.equal(b.last('snap').cars[0][1], 1);
+  b.message({ t: 'settings', region: 'abc12' });                      // not the host
+  assert.equal(a.last('room').room.region, null);
+  a.message({ t: 'settings', region: 'No Such Seed!' });              // not a seed: the map
+  assert.equal(a.last('room').room.region, null);
+  a.message(st(2));                                                   // (still to go out when the room changes world)
+  a.message({ t: 'settings', region: 'abc12' });
+  assert.equal(b.last('room').room.region, 'abc12');
+  hub.tick();
+  assert.equal(hub.roomList()[0].region, 'abc12');
+  const snaps = b.all('snap').length;
+  advance(LIMITS.tickMs);
+  assert.equal(b.all('snap').length, snaps);                          // the map's last state is not the region's
+  a.message(st(3)); a.message(st(4, 'zzzzz')); advance(LIMITS.tickMs);   // still on the map, on another region: dropped
+  assert.equal(b.all('snap').length, snaps);
+  a.message(st(41234.56, 'abc12')); advance(LIMITS.tickMs);
+  assert.equal(b.last('snap').cars[0][1], 41234.56);                  // the region's own metres, to the centimetre
+  // no laps, no race
+  advance(60_000);
+  a.message({ t: 'lap', lap: 1, time: 30, valid: true });
+  assert.equal(hub.records.list(a.last('room').room.map.id, 'earth').length, 0);
+  a.message({ t: 'start', force: true });
+  assert.equal(a.last('error').code, 'no-race'); assert.equal(a.last('room').room.phase, 'lobby');
+  // another region, then the map again
+  a.message({ t: 'settings', region: 'k9' });
+  assert.equal(b.last('room').room.region, 'k9');
+  a.message(st(5, 'abc12')); advance(LIMITS.tickMs);
+  assert.equal(b.last('snap').cars[0][1], 41234.56);
+  a.message({ t: 'settings', region: null });
+  assert.equal(b.last('room').room.region, null);
+  a.message(st(6, 'k9')); a.message(st(7)); advance(LIMITS.tickMs);
+  assert.equal(b.last('snap').cars[0][1], 7);
+  a.message({ t: 'settings', weather: 'rain' });                      // another setting leaves it where it is
+  assert.equal(b.last('room').room.region, null);
+});
+
+test('a room opened on a region (#393)', () => {
+  const { connect } = setup();
+  const c = connect('c', 'Cy');
+  c.message({ t: 'create', name: 'Far', region: 'road1' });
+  assert.equal(c.last('room').room.region, 'road1');
+});

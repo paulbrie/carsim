@@ -45,9 +45,11 @@ See README.md for the layout. Notes:
   `route-block.js`, the planner `R.route` in region-gen.js) `routes.py`,
   traffic on a region's roads (#392: each car's route, `T.rt`, and way, `T.way`; the rules at junctions, `rgtCtl`, `rgtHold`; the code
   is `region-traffic-block.js`) `region-traffic.py`,
+  a region in a race room (#393: the room's region, `MP.region`; the cars in the region's own metres, `mpHere`, `mpNear`; the code
+  is `region-room-block.js`) `region-room.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, replay-world, look-back, region, routes, region-traffic, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, replay-world, look-back, region, routes, region-traffic, region-room, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes
@@ -103,6 +105,20 @@ See README.md for the layout. Notes:
   A buffer of positions moved wholesale at a shift (the skid marks') must name its whole range to three.js
   (`clearUpdateRanges`, `addUpdateRange(0, …)`): `needsUpdate` alone sends only the ranges already waiting, and the rest
   stayed 16 m off.
+- A region in a race room (#393, `region-room.py` + `region-room-block.js`, README: A region, In a race room): the room is on
+  a map or on a region (`room.region` in the hub, a seed; `MP.region` in the sim, from `?region=` and the page's `region`
+  message). **A position that leaves the sim or comes into it is in the world's own metres** (`mpWorldPos`: `car.pos` +
+  `END.ox` / `END.oz`; the others' `pe.buf` holds them as they came, and `mpFrame` takes the origin off as it draws):
+  anything new that sends a place to the room, or reads `pe.buf`, must do the same, and `pe.pos` is only good while
+  `pe.shown` (the car is inside our 400 m world: `mpNear`). `mpHere()` says whether this sim is in the room's world (on
+  its region, or on its map and not off on a road of its own): what goes to the room (`s`, `hit`, `repair`) and what is
+  drawn of the others asks it, not `END.on`. The hub drops a state whose `rg` is not the room's region, and forgets the
+  states it had when the room changes world (`#newCourse`): keep both, or a car shows for a moment in a world it isn't in
+  (a region's start is near the middle, 0 0, where a track is). While `MP.region`, the room's map and ground wait
+  (`mpSetCourse`, `mpGround`: nothing may rebuild the track's world under the region), and `endCan()` is false: the
+  endless road and a region of one's own are not the room's, nor the region's traffic (`rgtReset`: each sim's cars are
+  its own; traffic for a room would have to be the room's). A server started before regions sends no `regions` in its
+  `hello` and no `region` in a room: the pages offer no region then (`regions$`, `room.region !== undefined`).
 - Routes in a region (#390, `routes.py` + `route-block.js`): a route is `REG.route` ({ A, B, key, legs, L, cum, turns }:
   legs are a road's metre points from `a` to `b` its way, `dir`), its run `REG.rt`. The stretch's points carry their leg
   (`REG.pk`, `REG.cur.k`: -1 off the route), so **a new way of making `TRACK` in a region must keep `rtWalks` first** or

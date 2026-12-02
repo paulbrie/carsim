@@ -6,7 +6,10 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import {
   ColorPicker, ColorPickerArea, ColorPickerAreaThumb, ColorPickerSlider, ColorPickerSliderThumb, ColorPickerSwatches, ColorPickerSwatchItem,
 } from '@ui-sdk/react/color-picker';
+import { Shuffle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { GROUNDS, PAINTS, VEHICLES, WEATHERS } from '@/lib/race/shared.mjs';
 import type { NetStatus } from '@/lib/client/net';
@@ -50,6 +53,36 @@ export function TrackPicker({ value, maps, onChange, disabled, compact }: { valu
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** a region's seed (#393), as the sim makes them, and a typed one read (null: not a seed) */
+export const newRegionSeed = () => Math.floor(Math.random() * 36 ** 5).toString(36).padStart(5, '0');
+export const regionSeedOf = (s: string) => { const v = s.trim().toLowerCase(); return /^[a-z0-9]{1,12}$/.test(v) ? v : null; };
+
+/** Where a room drives (#393): one of the tracks, or a region of roads driven together. */
+export function WorldControl({ value, onChange, disabled }: { value: 'track' | 'region'; onChange: (v: 'track' | 'region') => void; disabled?: boolean }) {
+  return (
+    <SegmentedControl aria-label="Track or region" className="seg" value={value} disabled={disabled} onValueChange={v => v && onChange(v as 'track' | 'region')}>
+      <SegmentedControlIndicator className="seg-indicator" />
+      <SegmentedControlItem value="track" className="seg-item" title="A circuit: a grid, laps, best laps">Track</SegmentedControlItem>
+      <SegmentedControlItem value="region" className="seg-item" title="100 × 100 km of roads and towns, driven together">Region</SegmentedControlItem>
+    </SegmentedControl>
+  );
+}
+
+/** A region's seed: typed (Enter, or leaving the field, sets it) or another one at random. The same seed is the same region. */
+export function RegionSeed({ value, onChange, disabled, id }: { value: string; onChange: (seed: string) => void; disabled?: boolean; id?: string }) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  const commit = () => { const s = regionSeedOf(text); if (s && s !== value) onChange(s); else setText(value); };
+  return (
+    <div className="flex items-center gap-2">
+      <Input id={id} value={text} disabled={disabled} maxLength={12} spellCheck={false} autoComplete="off" aria-label="The region's seed"
+        className="num h-9 w-36 tracking-widest lowercase" onChange={e => setText(e.target.value)} onBlur={commit}
+        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
+      <Button type="button" variant="outline" size="lg" disabled={disabled} onClick={() => onChange(newRegionSeed())} title="Another region, from a new seed"><Shuffle /> Another</Button>
     </div>
   );
 }

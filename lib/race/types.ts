@@ -14,6 +14,8 @@ export interface ChatMute { id: string; name: string; until: number; by: string 
 
 export interface RoomSummary {
   id: string; name: string; host: string; players: number; max: number; phase: Phase; ground: string; laps: number; map: string;
+  /** a room on a region (#393): its seed (absent from a server older than regions) */
+  region?: string | null;
 }
 
 /** a room's map: v changes with every save of it (lib/maps/store.mjs) */
@@ -33,6 +35,8 @@ export interface Standing {
 
 export interface RoomView {
   id: string; name: string; hostId: string; ground: string; weather: string; laps: number; map: MapRef; phase: Phase; race: number;
+  /** on a region instead of the map (#393): its seed, which every sim builds it from; null: on the map; absent: a server older than regions */
+  region?: string | null;
   startsIn: number | null; elapsed: number | null; finishWindowLeft: number | null;
   players: PlayerView[]; standings: Standing[] | null; results: Standing[] | null;
 }
@@ -55,7 +59,7 @@ export type CarHit = [number, number, number, number, number, number, number, nu
 export type CarSnap = [string, number, number, number, number, number, number, number, number, number, number, number, number];
 
 export type ServerMsg =
-  | { t: 'hello'; me: Me; limits: Record<string, number> }
+  | { t: 'hello'; me: Me; limits: Record<string, number>; regions?: boolean }
   | { t: 'rooms'; rooms: RoomSummary[] }
   | { t: 'room'; room: RoomView }
   | { t: 'snap'; cars: CarSnap[] }

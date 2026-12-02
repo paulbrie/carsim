@@ -230,7 +230,12 @@ test('carsim.mjs: the endless road (#380): a road of its own from a seed, the wo
   const d = await M.createSim({ car: 'rs6', endless: 'e380' }), e = await M.createSim({ car: 'rs6', endless: 'e380' });
   try { const D = d.raw.endless, F = e.raw.endless; D.lim(2999); for (let at = 0; at < 3000; at += 13) assert.equal(D.lim(at), F.lim(at), `at ${at}`); } finally { d.dispose(); e.dispose(); }
   const c = await M.createSim({ car: 'rs6' });
-  try { assert.throws(() => c.endlessRun({}), /a sim of the endless road/); assert.equal(c.state().endless, null); } finally { c.dispose(); }
+  try {
+    assert.throws(() => c.endlessRun({}), /a sim of the endless road/); assert.equal(c.state().endless, null);
+    // off it again, the course's own world, as built (an earth course came back paved: the lab's workers' worlds differed)
+    const f = await M.createSim({ car: 'rs6' }), sig = R => { let x = 2166136261; for (const g of [R.B, R.ai.freshC || R.C, R.M]) { const u = new Uint32Array(g.buffer, g.byteOffset, g.byteLength >> 2); for (let i = 0; i < u.length; i += 7) x = Math.imul(x ^ u[i], 16777619); } return x >>> 0; };
+    try { f.raw.endless.start('e380'); f.step(60); f.raw.endless.leave(); assert.equal(sig(f.raw), sig(c.raw)); assert.equal(f.state().wheels.length, 4); f.step(30); assert.equal(f.state().wheels[0].ground, c.step(30).wheels[0].ground); } finally { f.dispose(); }
+  } finally { c.dispose(); }
 });
 
 test('carsim.mjs: normal driving (#383): its lane, the speed limits, a car ahead; a training of its own', async () => {

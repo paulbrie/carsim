@@ -454,7 +454,7 @@ function endStart(seed) {
   if (AI.training) aiTrain(false);
   if (AI.preview) aiPreviewEnd();
   if (!END.on) {
-    END.prev = { course: COURSE, mine: trkMine() };
+    END.prev = { course: COURSE, mine: trkMine(), road: ROAD, surf: SURF };   // (its ground too: the road is set below)
     if (!MP.on && !trkNow()) trkSet('carsim.course.mine', COURSE);    // (this browser's own course, to come back to)
   }
   clearBots();
@@ -476,6 +476,7 @@ function endOff() {
   if (END_LINE.mesh) END_LINE.mesh.visible = false;
   if (END_SIGN.group) { scene.remove(END_SIGN.group); for (const m of END_SIGN.group.children) m.dispose(); END_SIGN.group = null; }
   if (COURSE.endless) COURSE = END.prev.course;
+  ROAD = END.prev.road; SURF = END.prev.surf; COURSE.road = ROAD;      // (the course's ground again: an earth course was rebuilt paved, and the lab's workers' worlds came out different)
   document.getElementById('arrow').style.visibility = ''; delete document.getElementById('dist').dataset.end;
   if (!AI.training) AI.key = null;                                     // (the course's own training, when next asked)
   if (BOTS.n) setTimeout(() => { if (!END.on && !BOTS.list.length) setBots(BOTS.n); }, 0);

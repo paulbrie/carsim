@@ -18,6 +18,12 @@
 // reversed) as a network reads a course: botPath gives it (AI_PATH) while it decides. The world moving (endShift) moves
 // them (trafShift) and the ways are rebuilt with the stretch (endSlice: trafPaths). Not in races, the editor or workers;
 // placed from the road's seed (TRAF.rnd): the same road, the same traffic.
+// ACCIDENTS (#386): a car wrecked, on its side or roof, damaged (TRAF_CRASH_DMG over its zones) or off the road for 3 s has
+// had an accident (T.crash): it stays where it is, stops driving (brakes to a standstill, then the handbrake alone: the brake
+// pedal at a standstill is reverse) and blinks its hazard lights (trafHazards). It is not taken away: out of the world it
+// keeps its place (T.crash.p, .q: in the world's own coordinates, so endShift needn't move it) and comes back into it there,
+// dents and all; only once ours has left it far behind (trafFrame's recycling) is it a new car again ahead (trafFar). The
+// cars behind it in its lane brake for it and wait (standing behind one is not being stuck).
 const AI_LANE = ROAD_HALF * 0.375;                                       // the lane's middle: 2.25 m right of the road's (lanes of 4.5 m)
 const AI_LANE_OUT = 1.3;                                                 // out of its lane: its side over the lane's line
 const AI_LEAD_FAR = 100, AI_LEAD_LEN = 4.8;                              // the car ahead is seen so far (bumper to bumper); two half-lengths
@@ -238,6 +244,7 @@ if (!AI_WK) {
 
 // ---------- traffic on the endless road ----------
 const TRAF_MAX = 8, TRAF_EDGE = HALF - 22;
+const TRAF_CRASH_DMG = 0.15;                                             // (#386) an accident: this much damage over its zones (a hit at ~18 km/h)
 const TRAF_PAINT = [0xeeeeee, 0x18191b, 0xa9afb6, 0x5a6068, 0x1d3f7a, 0x7d1d1d, 0x2c4a3b, 0xc4b08a, 0x3a6fa8, 0x6e5a48];
 const TRAF_AI = ['inputs', 'h', 'hb', 'kp', 'ks', 'nb', 'nIn', 'nOut', 'np', 'names', 'shows'];
 const TRAF_CFG = ['pace', 'lookTime', 'bearing', 'style', 'racingLine', 'lineW', 'onRoad'];
@@ -338,7 +345,7 @@ function trafTake(key, dir) {
   const r = TRAF.rnd, L = TRAF.pool.get(key), paint = TRAF_PAINT[Math.floor(r() * TRAF_PAINT.length)];
   const T = L?.length ? L.pop() : Object.assign(aiCarState(key, paint), { name: ROAD_CARS[key].short || ROAD_CARS[key].name });
   if (T.V.mpPaint !== paint) { T.V.mpPaint = paint; setPaint(T.V, paint, false); }
-  Object.assign(T, { dir, g: 0, v: 0, act: false, cr: 0.8 + r() * 0.17, bad: 0, slow: 0, dAcc: 0, touch: false, st: { i: -1, dist: 0, lat: 0 } });
+  Object.assign(T, { dir, g: 0, v: 0, act: false, cr: 0.8 + r() * 0.17, bad: 0, slow: 0, dAcc: 0, touch: false, crash: null, st: { i: -1, dist: 0, lat: 0 } });
   T.V.vis.visible = false;
   TRAF.list.push(T);
   return T;
@@ -346,7 +353,7 @@ function trafTake(key, dir) {
 function trafDrop(T) {
   if (T.act) trafLeave(T);
   if (T.labEl) T.labEl.style.display = 'none';
-  T.V.vis.visible = false;
+  T.V.vis.visible = false; T.crash = null; trafHazards(T, false);
   let L = TRAF.pool.get(T.key); if (!L) TRAF.pool.set(T.key, L = []); L.push(T);
 }
 function trafClear() { for (const T of TRAF.list) trafDrop(T); TRAF.list.length = 0; TRAF.act.length = 0; TRAF.pathF = TRAF.pathR = null; }
@@ -392,15 +399,17 @@ function trafSet(code) {
 function trafFar(T) {
   let g = END.sCar + (T.dir > 0 ? 450 : 350) + TRAF.rnd() * 700;
   for (let k = 0; k < 40 && TRAF.pathF && trafInZone(g, T.dir, -20); k++) g += 50;
-  T.g = g; T.v = T.cr * endLim(Math.round(g)) / 3.6; T.bad = T.slow = 0;
+  T.g = g; T.v = T.cr * endLim(Math.round(g)) / 3.6; T.bad = T.slow = 0; T.crash = null; trafHazards(T, false);
 }
 // out of the world: on along the road by itself, from where it was
 function trafLeave(T) {
+  if (T.crash) { const b = T.c; T.crash.p = [b.pos.x + END.ox, b.pos.y, b.pos.z + END.oz]; T.crash.q = b.q.toArray(); T.v = 0; }   // (#386: its place kept)
   T.act = false; T.V.vis.visible = false;
   const i = TRAF.act.indexOf(T); if (i >= 0) TRAF.act.splice(i, 1);
 }
 // into the world at its road point, in its lane, at its speed (a gear to suit it): false if a car is in the way
 function trafEnter(T) {
+  if (T.crash?.p) return trafEnterCrashed(T);
   const p = trafAt(T.g), hx = p.tx * T.dir, hz = p.tz * T.dir, x = p.x - hz * AI_LANE, z = p.z + hx * AI_LANE;   // (its lane: to the right of its way)
   if ((car.pos.x - x) ** 2 + (car.pos.z - z) ** 2 < 15 * 15) return false;
   for (const o of TRAF.act) if ((o.c.pos.x - x) ** 2 + (o.c.pos.z - z) ** 2 < 12 * 12) return false;
@@ -420,6 +429,30 @@ function trafEnter(T) {
   TRAF.act.push(T);
   return true;
 }
+// (#386) a car that had an accident, back in the world where it was left, as it was (its dents, its pose), standing
+function trafEnterCrashed(T) {
+  const [px, py, pz] = T.crash.p, x = px - END.ox, z = pz - END.oz;
+  if ((car.pos.x - x) ** 2 + (car.pos.z - z) ** 2 < 15 * 15) return false;
+  aiRvSwap(T);
+  try {
+    car.pos.set(x, py, z); car.q.fromArray(T.crash.q); car.vel.set(0, 0, 0); car.w.set(0, 0, 0); car.throttle = 0;
+    for (const W of car.wheels) Object.assign(W, { omega: 0, contact: false, slip: 0, slipSpeed: 0 });
+    Object.assign(car.eng, { gear: 1, rpm: ENG.idle, cut: false, shiftT: 0, reverse: false, load: 0 });
+    up.set(0, 1, 0).applyQuaternion(car.q); fwd.set(0, 0, 1).applyQuaternion(car.q); down.set(0, -1, 0).applyQuaternion(car.q);
+    car.rivalCtl = trafStopped(0);
+  } finally { aiRvSwap(T); }
+  T.act = true; T.st = { i: -1, dist: 0, lat: 0 }; T.dAcc = AI_DT; T.bad = T.slow = 0; T.touch = false; T.v = 0;
+  TRAF.act.push(T);
+  return true;
+}
+// (#386) the controls of one that had an accident: the brake while it still moves (at a standstill the pedal is reverse),
+// the handbrake always, no throttle, the wheel straight
+const trafStopped = v => ({ throttle: 0, brake: v > 1 ? 1 : 0, steer: 0, handbrake: true });
+// (#386) an accident: it stops where it is, its hazards on
+function trafCrash(T, why) {
+  if (T.crash) return;
+  T.crash = { why, p: null, q: null }; T.seen = null; T.bad = T.slow = 0;
+}
 // the next car its way, ahead of it (in the world or not)
 function trafNext(T) {
   let best = null, bd = Infinity;
@@ -428,6 +461,7 @@ function trafNext(T) {
 }
 // one out of the world, a frame on: towards its share of the limit, no closer than 2 s to the next one its way
 function trafRoll(T, dt) {
+  if (T.crash) { T.v = 0; return; }                                    // (#386: where it was left)
   let vt = T.cr * endLim(Math.max(0, Math.round(T.g))) / 3.6;
   const nx = trafNext(T); if (nx && nx.gap - 6 < 15 + 2 * T.v) vt = Math.min(vt, nx.o.v * (nx.gap > 14 ? 1 : 0.5));
   T.v = Math.max(0, T.v + clamp(vt - T.v, -4 * dt, 1.5 * dt));
@@ -479,6 +513,7 @@ function trafFrame(dt) {
   if (!TRAF.act.length) return;
   const all = trafSnaps(null);
   for (const T of TRAF.act) {
+    if (T.crash) { T.c.rivalCtl = trafStopped(Math.abs(T.v)); aiRvSwap(T); try { readInput(dt); } finally { aiRvSwap(T); } continue; }   // (#386: it drives no more)
     T.dAcc += dt;
     if (T.dAcc >= AI_DT) {
       T.dAcc = Math.min(T.dAcc - AI_DT, AI_DT);
@@ -519,8 +554,9 @@ function trafTouch(T, U) {
   trafBack(A, T); trafBack(O, U);
   if (H.vn > 1.5) { trafDent(T, H, H.nx, H.nz); trafDent(U, H, -H.nx, -H.nz); }
 }
-// after the frame's steps: where each is along its way; one in trouble (wrecked, over, off the road for 3 s, standing for
-// 20 s with nothing in front) goes, and comes again out of sight ahead; one leaving the world goes on by itself
+// after the frame's steps: where each is along its way; one that has an accident (#386: wrecked, over, damaged, off the
+// road for 3 s) stays there, stopped; one standing for 20 s with nothing in front (not waiting behind an accident) goes, and
+// comes again out of sight ahead; one leaving the world goes on by itself (a crashed one keeps its place)
 function trafLate(dt) {
   if (!END.on || !TRAF.act.length) return;
   for (const T of TRAF.act.slice()) {
@@ -528,10 +564,17 @@ function trafLate(dt) {
     T.c.grace = Math.max(0, T.c.grace - dt);
     AI_PATH = path; try { aiTrack(T.st, T.c.pos.x, T.c.pos.z); } finally { AI_PATH = null; }
     T.g = path.roadS[T.st.i]; const fw = T.f[1]; T.v = Math.max(0, T.c.vel.x * fw.x + T.c.vel.z * fw.z);
-    const trouble = T.c.wrecked || T.f[0].y < 0.3 || Math.abs(T.st.lat + AI_LANE) > 7;
-    T.bad = trouble ? T.bad + dt : 0;
-    T.slow = T.v < 0.5 && !T.c.rivalCtl.brake ? T.slow + dt : T.v < 0.5 ? T.slow + dt * 0.25 : 0;
-    if (T.bad > 3 || T.slow > 20) { trafLeave(T); trafFar(T); }
+    if (!T.crash) {
+      const d = T.c.dmg; let dm = 0; for (const k in d) dm += d[k];
+      const why = T.c.wrecked ? 'wrecked' : T.f[0].y < 0.3 ? 'overturned' : dm >= TRAF_CRASH_DMG ? 'damaged' : null;
+      T.bad = Math.abs(T.st.lat + AI_LANE) > 7 ? T.bad + dt : 0;
+      if (why || T.bad > 3) trafCrash(T, why || 'off the road');
+    }
+    if (!T.crash) {
+      const nx = trafNext(T), waits = nx && nx.o.crash && nx.gap < 40;   // (behind an accident: waiting, not stuck)
+      T.slow = waits ? 0 : T.v < 0.5 && !T.c.rivalCtl.brake ? T.slow + dt : T.v < 0.5 ? T.slow + dt * 0.25 : 0;
+    }
+    if (T.slow > 20) { trafLeave(T); trafFar(T); }
     else if (!trafInZone(T.g, T.dir, -8)) trafLeave(T);
   }
 }
@@ -545,8 +588,32 @@ function trafSync() {
     const show = T.act && END.on && !rp.on && !ed.on;
     if (T.V.vis.visible !== show) T.V.vis.visible = show;
     if (show) { aiRvSwap(T); try { syncVisual(); } finally { aiRvSwap(T); } }
+    trafHazards(T, show && !!T.crash);
   }
   aiLcDraw(); trafLabels();
+}
+// (#386) the hazard lights: an amber lamp at each corner of the body, blinking (0.42 s on in 0.8 s), made the first time
+// one is needed; the lamps' meshes are made visible each time (a model loading hides the built body's meshes)
+function trafHazards(T, on) {
+  if (AI_WK) return;
+  let H = T.haz;
+  if (!on) { if (H && H.visible) H.visible = false; return; }
+  if (!H) {
+    const M = TRAF.hzM ||= {
+      core: new THREE.SphereGeometry(0.07, 10, 8), halo: new THREE.SphereGeometry(0.26, 12, 10),
+      lamp: new THREE.MeshBasicMaterial({ color: 0xffb23a, toneMapped: false }),
+      glow: new THREE.MeshBasicMaterial({ color: 0xff9418, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+    };
+    const V = T.V, [hw, zF, zR] = V.box, y = V.underY + 0.5 * (V.roofY - V.underY);
+    H = T.haz = new THREE.Group();
+    for (const sx of [1, -1]) for (const z of [zF + 0.02, zR - 0.02]) {
+      const a = new THREE.Mesh(M.core, M.lamp), b = new THREE.Mesh(M.halo, M.glow);
+      a.position.set(sx * (hw - 0.08), y, z); b.position.copy(a.position); b.renderOrder = 2; H.add(a, b);
+    }
+    V.vis.add(H);
+  }
+  const lit = performance.now() % 800 < 420;
+  if (H.visible !== lit) { H.visible = lit; if (lit) for (const m of H.children) m.visible = true; }
 }
 // (#385) over each car in the world within 140 m, as the card's "show" says: its model and who drives it, its speed against the
 // limit there, and what it sees: its network's inputs as the lab shows them and its outputs (the scripted driver's: the car
@@ -586,6 +653,7 @@ function trafLabText(T) {
   const S = T.seen, W = T.labW ||= {}, fit = (k, t) => { t = String(t); W[k] = Math.max(W[k] || 0, t.length); return t.padStart(W[k]); };
   const kmh = Math.round(T.v * 3.6), lim = endLim(Math.max(0, Math.round(T.g))), net = S && !S.script;
   const rows = [`<b>${mpEsc(T.name)}</b> <i>${T.dir > 0 ? '→ same way' : '← oncoming'} · ${net ? 'network' : 'scripted'}</i>`];
+  if (T.crash) rows.push(`<span class="ov">accident (${T.crash.why}) · hazards on</span>`);   // (#386)
   if (TRAF.show.speed) rows.push(`<span${kmh > lim + 5 ? ' class="ov"' : ''}>${fit('v', kmh)} km/h</span> <i>limit</i> ${fit('l', lim)}`);
   if (TRAF.show.inputs && S) {
     if (net) {                                                          // (its inputs, then its outputs; in two columns past 8)
@@ -628,13 +696,14 @@ function trafMap(c) {
   for (const T of TRAF.list) {
     let x, z;
     if (T.act) { x = T.c.pos.x; z = T.c.pos.z; }
+    else if (T.crash?.p) { x = T.crash.p[0] - E.ox; z = T.crash.p[2] - E.oz; }
     else { if (Math.abs(T.g - E.sCar) > 400) continue; const p = trafAt(T.g); x = p.x - p.tz * T.dir * AI_LANE; z = p.z + p.tx * T.dir * AI_LANE; }
     const [mx, my] = mapXY(x, z); if (mx < 0 || my < 0 || mx > mapCv.width || my > mapCv.height) continue;
-    c.fillStyle = T.dir > 0 ? '#e9edf1' : '#ffcf5a'; c.beginPath(); c.arc(mx, my, 5, 0, TAU); c.fill();
+    c.fillStyle = T.crash ? '#ff4a3a' : T.dir > 0 ? '#e9edf1' : '#ffcf5a'; c.beginPath(); c.arc(mx, my, 5, 0, TAU); c.fill();
   }
 }
 // what the simulator module's state() says of it: the counts, and each car in the world (its model, its way, how far
-// along the road from ours, its speed, whether a network drives it)
+// along the road from ours, its speed, whether a network drives it, and why it stopped if it had an accident: #386)
 function trafState() {
-  return { same: TRAF.same, oncoming: TRAF.onc, cars: TRAF.act.map(T => ({ car: T.key, way: T.dir > 0 ? 'same' : 'oncoming', gap: Math.round(T.g - END.sCar), speed: Math.round(T.v * 36) / 10, net: !!trafBrainOf(T.key) })) };
+  return { same: TRAF.same, oncoming: TRAF.onc, cars: TRAF.act.map(T => ({ car: T.key, way: T.dir > 0 ? 'same' : 'oncoming', gap: Math.round(T.g - END.sCar), speed: Math.round(T.v * 36) / 10, net: !!trafBrainOf(T.key), accident: T.crash ? T.crash.why : null })) };
 }

@@ -726,14 +726,19 @@ one. Each car reads its way along the road (`TRAF.pathF`, the oncoming `TRAF.pat
 to 600 m ahead) as a network reads a course: `botPath` gives it (`AI_PATH`) while it decides. Only the cars within the
 built world are driven (it is 400 m square); the others go on along the road by themselves (their place on the road and
 their speed, 2 s apart) until they come into it, and one that falls far behind, or an oncoming one that has passed, comes
-again out of sight ahead. A car wrecked, upside down or off the road for 3 s, or standing for 20 s, goes the same way. They
+again out of sight ahead. One standing for 20 s with nothing in front goes the same way. **An accident** (#386: a car wrecked,
+on its side or roof, damaged, 15 % over its zones, about a hit at 18 km/h, a tree's or a car's, or off the road for 3 s) stops
+it where it is: it drives no more (it brakes to a standstill, then holds the handbrake) and its hazard lights blink, an amber
+lamp at each corner (`trafHazards`); its label says so, and the minimap has it in red. It is not taken away: the cars behind
+it in its lane brake for it and wait, and out of the world it keeps its place (`T.crash.p`, in the world's own coordinates)
+and comes back there as it was, dents and all; only once ours has left it far behind is it a new car again ahead. They
 touch ours and each other through `ccSolve` and dent as the bots do; the opened card counts this run's contacts, and the
-minimap has them as dots (white the same way, yellow oncoming). **Show over them** (#385, the same card: speed, inputs) puts a label over each
+minimap has them as dots (white the same way, yellow oncoming, red after an accident). **Show over them** (#385, the same card: speed, inputs) puts a label over each
 car in the world within 140 m: its model, its way and who drives it; its speed against the limit there (red over it by more than
 5 km/h); and what it sees at its decisions, its network's inputs as the lab shows them and its outputs (in two columns past 8;
 the scripted driver's: the car ahead, its speed, the speed it aims at), every figure in a field as wide as its widest (`trafLabels`,
 from `T.seen`, kept by `trafDecide`). Kept in this browser with the counts (`carsim.traffic`). The same road gives the same traffic (`endRng` of the seed).
-In code: `createSim({ endless, traffic: { same, oncoming, nets } })`, `state().endless.traffic`, `endlessRun`'s `contacts`.
+In code: `createSim({ endless, traffic: { same, oncoming, nets } })`, `state().endless.traffic` (each car's `accident`), `endlessRun`'s `contacts`.
 With all 16 the physics costs about half a millisecond more a frame.
 
 ## The simulator for code and agents (#355)

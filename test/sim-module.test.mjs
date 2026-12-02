@@ -367,3 +367,26 @@ test('carsim.mjs: the endless road\'s traffic (#383): cars both ways in their la
     for (const t of c.raw.traffic.TRAF.act) assert.ok(t.seen && !t.seen.script && t.seen.x.length === t.seen.names.length && t.seen.names.includes('car ahead') && t.seen.out.length === 2);
   } finally { c.dispose(); }
 });
+
+test('carsim.mjs: an accident on the endless road (#386): the car stays where it is, stopped, and comes back there', async () => {
+  const a = await M.createSim({ car: 'rs6', endless: 'e383', traffic: { same: 3, oncoming: 0 } });
+  try {
+    const T = a.raw.traffic.TRAF, E = a.raw.endless.END;
+    for (let k = 0; k < 100 && !T.act.length; k++) a.step({ handbrake: true }, 30);
+    const X = T.act[0]; assert.ok(X && X.v > 5, 'a car in the world, driving');
+    X.c.dmg.front = 0.2;                                               // (a hit's worth of damage: an accident)
+    a.step({ handbrake: true }, 60);
+    assert.equal(X.crash?.why, 'damaged');
+    assert.deepEqual(a.state().endless.traffic.cars.find(c => c.gap === Math.round(X.g - E.sCar))?.accident, 'damaged');
+    for (let k = 0; k < 15; k++) a.step({ handbrake: true }, 60);
+    const p = [X.c.pos.x + E.ox, X.c.pos.y, X.c.pos.z + E.oz];
+    for (let k = 0; k < 30; k++) a.step({ handbrake: true }, 60);
+    assert.ok(X.act && T.list.includes(X), 'still there half a minute on');
+    assert.ok(X.v < 0.1 && Math.hypot(X.c.pos.x + E.ox - p[0], X.c.pos.z + E.oz - p[2]) < 0.05, `stopped where it was (${X.v})`);
+    // out of the world and back: in the same place, as it was
+    a.raw.traffic.leave(X); assert.ok(!X.act && X.crash.p);
+    a.step({ handbrake: true }, 2);
+    assert.ok(X.act && X.crash && X.c.dmg.front === 0.2, 'back, its accident and its dents with it');
+    assert.ok(Math.hypot(X.c.pos.x + E.ox - p[0], X.c.pos.y - p[1], X.c.pos.z + E.oz - p[2]) < 0.05, 'where it was left');
+  } finally { a.dispose(); }
+});

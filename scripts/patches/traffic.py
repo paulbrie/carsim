@@ -167,7 +167,7 @@ rep("""// ---- a network's configuration and history (#351)
 """)
 rep("""  Object.assign(window.__sim, { wheelGraph: WG, wgShow, wgDraw });   // (#381)
 """, """  Object.assign(window.__sim, { wheelGraph: WG, wgShow, wgDraw });   // (#381)
-  Object.assign(window.__sim, { traffic: { TRAF, reset: trafReset, set: trafSet, state: trafState, brainOf: trafBrainOf, useNet: aiUseForTraffic }, aiSetStyle, aiLimits, aiLane, aiLeadFind });   // (#383)
+  Object.assign(window.__sim, { traffic: { TRAF, reset: trafReset, set: trafSet, state: trafState, brainOf: trafBrainOf, useNet: aiUseForTraffic, crash: trafCrash, leave: trafLeave }, aiSetStyle, aiLimits, aiLane, aiLeadFind });   // (#383)
 """)
 
 open(ep, 'w', encoding='utf-8').write(s)

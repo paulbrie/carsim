@@ -78,6 +78,11 @@ See README.md for the layout. Notes:
   its caches, `TRAF_CACHE`, and its network's shape and settings, `TRAF_AI` / `TRAF_CFG`, swapped in): per-decision state
   kept in `AI` must be put back in `trafDecide` as `aiRvAct` does, and a new cache keyed by `botPath()` must be in
   `TRAF_CACHE`. Traffic is placed from the road's seed (`TRAF.rnd`): keep `Math.random` out of it (the module's runs compare).
+  A car that had an accident (#386, `T.crash`: `trafCrash`, decided in `trafLate`) stays: nothing may take it away while ours is
+  near (no recycling of it in `trafLate`, `trafRoll` leaves it where it is), it makes no decisions (`trafStopped`: never the brake
+  pedal at a standstill, which is reverse), and out of the world its place is `T.crash.p` / `.q` in the world's own coordinates
+  (`trafLeave` keeps it, `trafEnterCrashed` puts it back): a new way of taking a car out of the world or bringing one in
+  must keep that. Only `trafFar` / `trafDrop` (a new car) clear it; its hazards are `trafHazards`.
 - The look-ahead marks (#382, `look-marks.py`): what a network reads at a distance is a course point (`AI.look`, `aiLk`: 1 m
   apart), but anything drawn there goes through `aiLookPt(k, line)`, exactly that far ahead of the car between two points (drawn
   at the points, the marks hopped a metre every few frames and flickered). A decision made for another car (the rival's,

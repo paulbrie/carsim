@@ -717,7 +717,8 @@ file):
   there, so the second is not set down on the first; anywhere in the tray counts), with each object's own figures
   (`items`: where core used a cube's 2.5 cm and 5 cm; the built-in scenarios use `CUBE_ITEM`, the same numbers, so their
   exams are unchanged) and its own MuJoCo bodies (a ball rolls, a box lies with its narrower side across the fingers:
-  turned for each arm, `across`; `multiccd`, or a cylinder's side held along a line slips out). Its exam's placements are
+  turned for each arm, `across`; `multiccd`, or a cylinder's side held along a line slips out; balls and cylinders have rolling
+  friction, `condim` 6, or one dropped rolls or wobbles on its rim for ever, #374). Its exam's placements are
   seeded by the scenario itself (`scenarioKey`: not its name), so they are the same for everyone with the same file. A
   network for it is `task: 'custom'` with its `scenario`, listed and saved under `custom:<key>` (`netKey`): a change of
   any figure or rule is another scenario. It starts with the arm's sorting network (`networks/sort.json`, trained on Sort

@@ -93,6 +93,29 @@ function byHand(sc, at, arm = 'desk') {
   return out;
 }
 
+test('what rolls comes to rest: a cylinder dropped tilted and spinning, one on its side, a ball rolling (#374)', () => {
+  // without rolling friction a cylinder wobbled on its rim, or rolled on its side, for ever
+  const objects = [{ shape: 'cylinder', size: [4, 6], color: 'blue', n: 1 }, { shape: 'cylinder', size: [3, 8], color: 'red', n: 1 }, { shape: 'ball', size: [5], color: 'white', n: 1 }];
+  const T = taskOf(S({ objects, trays: [{ name: 'A', color: 'green', at: [100, 30], size: [24, 24] }] }));
+  for (const arm of ['desk', 'aero']) {
+    const model = M.MjModel.from_xml_string(sceneXml(T.cubes, arm, T.items)), data = new M.MjData(model);
+    const nq0 = model.nq - 7 * T.cubes, nv0 = model.nv - 6 * T.cubes;
+    // [x, y, height above resting, tilt about x, x speed, spin about its axis]
+    const drops = [[0, 0.3, 0.03, 10, 0.2, 2], [0.15, 0.3, 0.04, 60, 0.4, 6], [-0.15, 0.3, 0, 0, 0.5, 0]];
+    drops.forEach(([x, y, up, tilt, vx, spin], i) => {
+      const k = nq0 + 7 * i, v = nv0 + 6 * i, a = tilt * Math.PI / 360;
+      data.qpos[k] = x; data.qpos[k + 1] = y; data.qpos[k + 2] = T.items[i].hz + up; data.qpos[k + 3] = Math.cos(a); data.qpos[k + 4] = Math.sin(a); data.qpos[k + 5] = data.qpos[k + 6] = 0;
+      data.qvel[v] = vx; data.qvel[v + 5] = spin;
+    });
+    for (let s = 0; s < 360 * 6; s++) M.mj_step(model, data);
+    for (let i = 0; i < T.cubes; i++) {
+      const v = nv0 + 6 * i, lin = Math.hypot(data.qvel[v], data.qvel[v + 1], data.qvel[v + 2]), ang = Math.hypot(data.qvel[v + 3], data.qvel[v + 4], data.qvel[v + 5]);
+      assert.ok(lin < 1e-4 && ang < 1e-3, `${arm}: ${objects[i].shape} ${i} still moving after 6 s: ${lin.toExponential(2)} m/s, ${ang.toExponential(2)} rad/s`);
+    }
+    data.delete?.(); model.delete?.();
+  }
+});
+
 test('each shape can be sorted by hand into its tray, held by friction alone, on both arms', () => {
   const mixed = S({ objects: [{ shape: 'ball', size: [5], color: 'yellow', n: 1 }, { shape: 'box', size: [8, 4, 4], color: 'purple', n: 1 }, { shape: 'cylinder', size: [4, 6], color: 'blue', n: 1 }, { shape: 'cube', size: [3], color: 'red', n: 1 }],
     trays: [{ name: 'A', color: 'green', at: [100, 30], size: [20, 14] }, { name: 'B', color: 'grey', at: [-100, 30], size: [26, 14] }], rules: 'ball or cube → A\nanything → B', limit: 60, exam: 4 });

@@ -191,3 +191,31 @@ test('carsim.mjs: training, a network of one\'s own making, its exam and its fil
     assert.throws(() => a.train(1, { settings: { nope: 1 } }), /no setting "nope"/);
   } finally { a.dispose(); }
 });
+
+test('carsim.mjs: the endless road (#380): a road of its own from a seed, the world moving with the car, a network\'s run on it', async () => {
+  await assert.rejects(M.createSim({ endless: 'e380', course: { wp: [[0, 0], [50, 0], [0, 50]] } }), /no course, no earth ground/);
+  await assert.rejects(M.createSim({ endless: 'e 380!' }), /a road's seed/);
+  const a = await M.createSim({ car: 'rs6', endless: 'e380' });
+  const b = await M.createSim({ car: 'rs6', endless: 'e380' });
+  try {
+    const s0 = a.state();
+    assert.deepEqual(s0.endless, { road: 'e380', distance: 0, over: null, origin: s0.endless.origin });
+    assert.equal(a.course().gates.length, 0, 'no gates, no laps');
+    // the hand-made network of the training test, towards the line by the pace notes: far down the road, as far in both sims
+    const net = { inputs: ['speed', 'line6', 'line15', 'line30', 'offset', 'yaw', 'pace'], h: 0, w: [0, -0.8, -2.2, 0, 0, 0, 0, -40, 0, 0, 0, 0, 0, 4, 0, 28] };
+    const r = a.endlessRun(net, { km: 1.5 });
+    assert.equal(r.why, 'km'); assert.ok(r.km >= 1.5 && r.kmh > 20, JSON.stringify(r));
+    const s = a.state();
+    assert.notDeepEqual(s.endless.origin, s0.endless.origin, 'the world moved with the car');
+    assert.ok(Math.abs(s.car.x) < 40 && Math.abs(s.car.z) < 40, 'and the car stays in its middle');
+    assert.ok(Math.abs(s.track.offset) < 6 && s.wheels.every(w => w.ground === 'asphalt'), 'on the road, built as it came');
+    assert.ok(Math.abs(s.car.y - a.heightAt(s.car.x, s.car.z)) < 1.5);
+    assert.deepEqual({ ...b.endlessRun(net, { km: 1.5 }), network: null }, { ...r, network: null }, 'the same road, the same run');
+    assert.deepEqual(b.state().car.x, s.car.x);
+    // a network that doesn't drive: stuck after 20 s; a sim of a course has no endless road
+    assert.equal(a.endlessRun({ ...net, w: net.w.map(() => 0) }).why, 'stuck');
+    assert.throws(() => a.train(1), /not on the endless road/); assert.throws(() => a.exam(net), /no laps/);
+  } finally { a.dispose(); b.dispose(); }
+  const c = await M.createSim({ car: 'rs6' });
+  try { assert.throws(() => c.endlessRun({}), /a sim of the endless road/); assert.equal(c.state().endless, null); } finally { c.dispose(); }
+});

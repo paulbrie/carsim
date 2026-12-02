@@ -43,7 +43,7 @@ About 100 times faster than real time on one core. A sim takes a few seconds to 
 
 ### createSim(options)
 
-`await createSim({ car, ground, course, setup })` makes a world of its own: one car on one course. Make as many as memory allows; they share nothing.
+`await createSim({ car, ground, course, setup, endless })` makes a world of its own: one car on one course. Make as many as memory allows; they share nothing.
 
 | Option | What | Default |
 | --- | --- | --- |
@@ -51,6 +51,7 @@ About 100 times faster than real time on one core. A sim takes a few seconds to 
 | `ground` | `earth` or `road` (a paved road along the course, on earth) | the course's own, else `earth` |
 | `course` | a course: `{ wp: [[x, z], ...], ... }`, as the site serves them (below) or the course editor exports | a figure of eight, 735 m |
 | `setup` | `{ pressure, awd, split, aids }`, as `sim.setup()` | the car's own |
+| `endless` | a road's seed (letters and digits): the endless road instead of a course (below) | none |
 
 The site's tracks are public: `GET {{SITE}}/api/tracks` lists them (`id`, `name`, `length`), and `GET {{SITE}}/api/tracks/<id>` gives one. Pass the answer as it is:
 
@@ -94,6 +95,7 @@ const sim = await createSim({ car: 'p911', ground: 'road', course: track });
            halfWidth, on,                       // on: within the course's half-width
            headingError,                        // the nose against the course's direction
            length },
+  endless: { road, distance, over, origin },    // on the endless road (below), else null
 }
 ```
 
@@ -157,6 +159,21 @@ It also takes the file the lab's **Save to file** writes, or a network of your o
 const { network, bestLap } = sim.train(100, { hidden: 8 });
 console.log(bestLap, sim.exam(network).time);
 ```
+
+### The endless road
+
+`createSim({ car, endless: 'k3f9a' })` puts the car on a road that never ends instead of a course: one road from that seed (the same seed, the same road), bends of 25 to 260 m radius and straights through the countryside, paved, with no laps and no gates. It is built ahead of the car as it drives: the world stays 400 m square around the car, and moves with it 16 m at a time, so the car's `x`, `z` stay within about 20 m of 0, 0, and `state().endless.origin` is where the world's 0, 0 is on the road's own map. `sim.course()` is the stretch of road around the car (120 m behind, 450 ahead), and the networks' inputs read it as they read a course.
+
+`state().endless` is `{ road, distance, over, origin }`: `distance` the metres driven along the road since the start (or since the car was put back on it), `over` what ended the run (`wrecked`, `stuck`), else `null`.
+
+`sim.endlessRun(network, { km = 10 })` is the test of a network on a road it has never seen: at the wheel from the road's start until it has gone `km` km, is wrecked, or makes no headway for 20 s. It returns `{ km, seconds, kmh, why, network }` (`why`: `km`, `wrecked` or `stuck`); the same network on the same road gives the same distance. (`sim.train` and `sim.exam` are a course's: they refuse on it.)
+
+```js
+const sim = await createSim({ car: 'rs6', endless: 'k3f9a' });
+console.log(sim.endlessRun(net, { km: 20 }));   // { km: 20.001, seconds: 610.5, kmh: 117.9, why: 'km', ... }
+```
+
+In the game, the sim's rail has **Endless road** (in a race room, outside races): the same road from a seed, and the TNN lab's **Drive it** drives the lab's network on it.
 
 ### Everything else
 

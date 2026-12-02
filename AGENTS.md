@@ -33,9 +33,10 @@ See README.md for the layout. Notes:
   only the cars with a 3D model (#377: no buggy, GR Supra, 760i or Cayenne S; the sim starts on the first listed car) `nobuggy.py`,
   the steering wheel's graph (#381: `WG`, recorded in `simulate` by `wgRecord`, drawn by `wgFrame` from `updateLapHud`; J) `wheel.py`,
   the road ahead as network inputs (#379: its sides, its tilt, the climb to it, at the line's five distances) `road-ahead.py`,
+  the endless road (#380: one road from a seed, the world moving with the car; the code is `endless-block.js`) `endless.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes
@@ -62,6 +63,17 @@ See README.md for the layout. Notes:
   (humans' have none). The sim sends them with `net` (`aiNetMark`: `AI.ident` while the driving weights are the saved ones).
   `net.image` is the maker's picture (#354, http(s) only: `cleanNet`); a record without one gets it in the hub's `#netPicture`
   (a saved network's owner from `nets.info`'s `owner`): it is for signed-in pages only, the public ones show no pictures.
+- The endless road (#380, `endless.py` + `endless-block.js`): while `END.on` the world's origin is `END.ox` / `END.oz` (a
+  cell's ground is at x + END.ox, z + END.oz) and `endShift` moves everything by whole 16 m chunks: **anything new that keeps
+  a position in the world between frames (a mesh, a particle, a remembered point) must be moved there too**, or it jumps 16 m.
+  Each cell is built from its place in the world alone (`endFill`), so a strip built late is the same as one built at the
+  start: keep it free of anything else (the order of building, the car). `TRACK` is then an open stretch with no gates
+  (`TRACK.open`): code that reads `TRACK.gates[0]` must allow for none, and code that wraps round the course (`% n`) is only
+  right away from the stretch's ends (the car is 120 m from its start, 450 from its end). The countryside's hills are
+  `countryHeight`'s (`endTerrain` copies its sum, without the calm middle and the rim): change one, change the other.
+  Not in the autopilot's training (`aiTrain` refuses), nor the map editor; in a race room outside races only, silent (no `s`,
+  `hit` or `repair` goes out), and `mpGrid` leaves it. `COURSE` is a stand-in (`COURSE.endless`, never saved): whatever
+  rebuilds the world for a course goes through `regenerateWorld`, whose `endOff` puts the course back.
 - Bridges' earthworks (`scripts/patches/bridges.py`, after even.py): a bridged crossing keeps its two branches'
   heights apart (`bridgedCrossing`): any profile code that brings crossing branches to one height must skip it.
   Two underpasses of the road less than `CUT_JOIN` (150 m) apart, nothing bridged between, share one cutting (#378): each

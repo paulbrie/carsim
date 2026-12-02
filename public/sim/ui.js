@@ -15,6 +15,7 @@ ICON.sound = '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0
 ICON.soundOff = '<path d="M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z"/><path d="m16.5 14.5 5-5"/><path d="m16.5 9.5 5 5"/>';
 // (two arcs, not a gradient: a gradient's id would be shared by every copy of the mark, and die with a hidden one)
 const MARK = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M22.4 8.3A10 10 0 0 0 6 16" fill="none" stroke="#ff7a33" stroke-width="4.2" stroke-linecap="round"/><path d="M6 16A10 10 0 0 0 22.4 23.7" fill="none" stroke="#58d6e6" stroke-width="4.2" stroke-linecap="round"/><circle cx="22.4" cy="8.3" r="3.4" fill="#ff7a33"/><circle cx="22.4" cy="23.7" r="3.4" fill="#58d6e6"/></svg>';
+ICON.infinity = '<path d="M6 16c5 0 7-8 12-8a4 4 0 0 1 0 8c-5 0-7-8-12-8a4 4 0 1 0 0 8"/>';   // (#380)
 const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 const $ = id => document.getElementById(id);
 const LAB = new URLSearchParams(location.search).get('lab') === '1';
@@ -81,6 +82,7 @@ if (!MP) {
 // ---------------------------------------------------------------- the rail
 const ITEMS = [
   { id: 'aiBtn', icon: 'brain', label: 'TNN lab', key: 'I', cls: 'tnn' },
+  { id: 'endBtn', icon: 'infinity', text: true, title: 'One road that never ends, built as you drive: how far you, or a network, can go (#380)' },
   null,
   { id: 'pauseBtn', icon: 'pause', key: 'P', text: true },
   { id: 'replayBtn', icon: 'replay', key: 'Y', text: true },

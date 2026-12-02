@@ -84,6 +84,7 @@ body #bestLaps .lt { font: 500 10.5px/1.4 var(--ui-mono); letter-spacing: .2em; 
 /* the sim's own buttons stay where its scripts look for them, off the screen: the rail's are their stand-ins */
 body.ui-rail #editBtn, body.ui-rail #replayBtn, body.ui-rail #paintBtn, body.ui-rail #bestBtn, body.ui-rail #botBtn, body.ui-rail #wxBtn,
 body.ui-rail #pauseBtn, body.ui-rail #aiBtn, body.ui-rail #brBtn, body.ui-rail #wgBtn { position: fixed !important; left: -400px !important; right: auto !important; top: 0 !important; visibility: hidden; }
+body.ui-rail #endBtn { position: fixed !important; left: -400px !important; right: auto !important; top: 0 !important; visibility: hidden; }   /* (#380) */
 #uiRail { position: fixed; right: 12px; top: 226px; width: 202px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 6px; max-height: calc(100vh - 238px - 172px); overflow-y: auto; scrollbar-width: thin; pointer-events: auto; z-index: 3; }
 #uiRail button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 5px 8px; border-radius: 9px; font: 500 13px/1.2 var(--ui-sans); color: var(--ui-fg); cursor: pointer; white-space: nowrap; }
 #uiRail button:hover { background: rgba(255, 255, 255, .09); }

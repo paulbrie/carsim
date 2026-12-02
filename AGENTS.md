@@ -30,9 +30,10 @@ See README.md for the layout. Notes:
   tire smoke, dust and the ground the wheels throw (#367: every car's, `wheelFx`; the code itself is `smoke-block.js`) `smoke.py`,
   the cards over the drive, small (#369: the timer's three times, the dial and the minimap at half their size) `cards.py`,
   no sand ground (#373: Earth and Road alone; a course or room that says sand is on earth) `nosand.py`, the scenery (trees, pines, bushes, rocks; the course editor's SCENERY, #376) `scenery.py`,
+  only the cars with a 3D model (#377: no buggy, GR Supra, 760i or Cayenne S; the sim starts on the first listed car) `nobuggy.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, scenery, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes
@@ -245,6 +246,14 @@ See README.md for the layout. Notes:
   weather set them): a new weather needs nothing there. The particles are a picture only: nothing in the physics, the
   autopilot's tries or a race may read them, and they may use `Math.random`.
   Earth throws no ground, neither clods nor spray, only its dust (#370: Paul found its clods ugly): don't bring them back.
+- Only cars with a 3D model (#377, `nobuggy.py`): twelve, the same keys in the same order in `VEHICLE_LIST` (engine) and
+  `VEHICLES` (`lib/race/shared.mjs`), the first the default everywhere (`START_CAR`; a key that is not listed, such as
+  `buggy`, `supra`, `bmw7` or `cayenne` from an old link or browser, gets it: `carKeyOr`). **A new car comes with its model**
+  (`MODELS`, `public/sim/models/<key>.glb.gz`): don't list one drawn from `buildRoadCar`'s lofted body alone, and don't
+  bring the four back. The buggy is still in the engine as the chassis it starts on (`car`, `BUGGY`, `buggy`, `rig`: the
+  original's, and the patches' `VEH === BUGGY` branches), left by the boot before anything is drawn: nothing may show or
+  drive it, and `VEH` is never `BUGGY` once the sim runs. Laps and networks of the four stay in the tables; whatever
+  lists best laps or networks leaves out a car that is not in `VEHICLE_KEYS` (the hub's `#recordsMsg`, `Showcase.board`).
 - Car damage is deterministic on purpose: a hit `[cx, cy, cz, dx, dy, dz, vn, kind]` gives the same dents on
   every copy of a car, which is how the other players see ours. Keep `dentBody` / `contactOn` /
   `shedParts` free of `Math.random` (flying debris's velocity may be random: it is not replayed).

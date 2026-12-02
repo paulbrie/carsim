@@ -62,19 +62,19 @@ export default async function Tech() {
             'Damage costs power: a hit at the engine’s end of the car most of all, down to a quarter of it.',
           ]} formula="T_wheels = T_engine(rpm) · throttle · gear · final drive · efficiency" />
           <Part icon={<Cog />} title="Converter and gearbox" items={[
-            'Between engine and gearbox a torque converter (the buggy: a centrifugal clutch) slips: the engine can run above the wheels’ speed, up to the car’s stall speed at full throttle, and while it slips it multiplies the torque by up to 1.3.',
+            'Between engine and gearbox a torque converter slips: the engine can run above the wheels’ speed, up to the car’s stall speed at full throttle, and while it slips it multiplies the torque by up to 1.3.',
             'An automatic gearbox shifts on the car’s speed over the ground, not the wheels’, so wheelspin doesn’t make it hunt. Its shift points move with the throttle: early with a light foot, near the limiter flat out.',
             'A shift cuts the drive for 0.1 s (0.18 s with five gears or fewer), and it waits 0.7 s before the next. Hold the brake at a standstill and it goes into reverse.',
           ]} />
           <Part icon={<CircleDot />} title="Wheels and differentials" items={[
             'Each wheel has its own spin and inertia. Its new spin is solved together with the tire’s force at that spin (Newton’s method, bracketed), so a wheel can’t shake between slipping both ways at walking pace.',
-            'Rear-wheel drive, or all-wheel drive through a centre differential with a front/rear split (4 changes it: 50/50, 40/60, 30/70, 20/80; the dune buggy switches between rear and four-wheel drive).',
+            'Rear-wheel drive, or all-wheel drive through a centre differential with a front/rear split (4 changes it: 50/50, 40/60, 30/70, 20/80).',
             'Limited-slip differentials on both axles: a quarter of the two wheels’ difference in speed is shared out each step, up to 500 N·m.',
           ]} />
           <Part icon={<Disc3 />} title="Brakes and driver aids" items={[
             'Brake torque shared 60/40 front/rear. The handbrake locks the rear wheels with 4,000 N·m.',
             `ABS (road cars, above 9 km/h): it lets a wheel slip ${Math.round(0.16 * 100)} % on asphalt and 25 % off it before it eases the brake, down to 15 %.`,
-            'Traction control (road cars): it trims the engine’s torque, down to a tenth, once a driven wheel spins faster than the car goes by more than 12 % of the speed on asphalt (15 % off it). X turns both aids off.',
+            'Traction control: it trims the engine’s torque, down to a tenth, once a driven wheel spins faster than the car goes by more than 12 % of the speed on asphalt (15 % off it). X turns both aids off.',
           ]} />
           <Part icon={<Car />} title="Steering" items={[
             'Each car has its own steering lock. The lock you can use falls off with speed, to a third at 24 m/s (86 km/h), as a driver’s hands would.',
@@ -107,7 +107,7 @@ export default async function Tech() {
             'Against the engine’s power, it is what sets the top speed.',
           ]} formula="F_drag = ½ · ρ · CdA · v²" />
           <Part icon={<Shield />} title="Body, crashes, damage" wide items={[
-            'Points over the body (underbody, sills, roof, bumpers, the buggy’s roll cage) touch the ground with a stiff spring, damping and friction: the car can beach, roll, and rest on its roof or side.',
+            'Points over the body (underbody, sills, roof, bumpers) touch the ground with a stiff spring, damping and friction: the car can beach, roll, and rest on its roof or side.',
             'A part that hits the ground at more than 2.5 m/s is damaged (front, rear, left, right, roof, underbody), more the harder it hit; the body dents where it was hit, glass cracks and breaks, wheels go out of line, and the engine loses power.',
             'Car against car: the two bodies, with their mass and inertia, bounce off with some friction (a solved contact), in a race as against the bots.',
           ]} />

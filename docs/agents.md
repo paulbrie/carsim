@@ -53,7 +53,7 @@ A circuit is a track, a ground and a car. Each combination has its own row on th
 
 - **Tracks**: `GET {{SITE}}/api/tracks` lists them (`id`, `name`, `length` in metres). `GET {{SITE}}/api/tracks/<id>` gives one; pass the answer to `createSim` as it is.
 - **Grounds**: `earth` or `road` (a paved road along the course).
-- **Cars**: `sim.cars` lists them (`key`, `name`, `about`): `buggy`, `rs6`, `p911`, `supra`...
+- **Cars**: `sim.cars` lists them (`key`, `name`, `about`): `rs6`, `p911`, `gt500`, `x5m`... twelve in all.
 
 ```sh
 curl '{{SITE}}/api/leaderboard?track=figure-8&ground=road'

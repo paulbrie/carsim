@@ -47,7 +47,7 @@ About 100 times faster than real time on one core. A sim takes a few seconds to 
 
 | Option | What | Default |
 | --- | --- | --- |
-| `car` | a car's key: `buggy`, `supra`, `rs6`, `p911`... (`sim.cars` lists all 16) | `buggy` |
+| `car` | a car's key: `rs6`, `p911`, `gt500`, `x5m`... (`sim.cars` lists all 12) | `rs6` |
 | `ground` | `earth` or `road` (a paved road along the course, on earth) | the course's own, else `earth` |
 | `course` | a course: `{ wp: [[x, z], ...], ... }`, as the site serves them (below) or the course editor exports | a figure of eight, 735 m |
 | `setup` | `{ pressure, awd, split, aids }`, as `sim.setup()` | the car's own |
@@ -127,7 +127,7 @@ The lap clock starts as the car crosses the start line (gate 0), and a lap count
 
 ### The car's setup
 
-`sim.setup({ pressure, awd, split, aids })` changes what is given and returns the setup: `pressure` is an index into `pressures` (each car has three), `awd` the buggy's front axle, `split` the front axle's share of the torque on a car driving all four wheels (0 to 1), `aids` traction control and ABS (road cars).
+`sim.setup({ pressure, awd, split, aids })` changes what is given and returns the setup: `pressure` is an index into `pressures` (each car has three), `awd` a switchable front axle (no car has one now: every car is built rear- or all-wheel drive, and says so), `split` the front axle's share of the torque on a car driving all four wheels (0 to 1), `aids` traction control and ABS.
 
 ### A network at the wheel
 

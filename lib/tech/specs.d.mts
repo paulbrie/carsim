@@ -6,13 +6,13 @@ export interface EngineSpec {
 }
 export interface CarSpec {
   key: string; name: string; short: string; blurb: string;
-  mass: number; frontWeight: number; wheelbase: number; trackF: number; trackR: number; length: number; width: number; height: number | null;
+  mass: number; frontWeight: number; wheelbase: number; trackF: number; trackR: number; length: number; width: number; height: number;
   inertia: { pitch: number; yaw: number; roll: number };
-  drive: 'awd' | 'rwd'; awdSwitchable: boolean; split: number;
+  drive: 'awd' | 'rwd'; split: number;
   engine: EngineSpec; powerToWeight: number;
   brakeTorque: number; steerLock: number; cda: number;
   suspension: { spring: number; travel: number; bump: number; rebound: number };
-  tire: { radius: number; width: number; rim: number | null; wheelInertia: number };
+  tire: { radius: number; width: number; rim: number; wheelInertia: number };
   pressures: { psi: number; kpa: number; width: number; deflection: number }[];
   aids: boolean; sound: string;
 }

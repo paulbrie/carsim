@@ -8,6 +8,7 @@ import { damageLog, ghost$, onDamage, onGone, onSnap, records$, send } from '@/l
 import { ghostMode$, pickGhost } from '@/lib/client/ghost';
 import { withBase } from '@/lib/base-path';
 import { paintOf } from '@/components/race-controls';
+import { VEHICLES } from '@/lib/race/shared.mjs';
 import type { RoomView } from '@/lib/race/types';
 import type { SimCourse } from '@/lib/client/maps';
 
@@ -28,7 +29,7 @@ export const SimFrame = forwardRef<SimHandle, { room: RoomView; meId: string; co
   // The course is too big for the URL: the sim reads it from this window as it boots (same origin).
   const [src] = useState(() => {
     if (typeof window !== 'undefined') window.__simCourse = course;
-    const q = new URLSearchParams({ mp: '1', ground: room.ground, weather: room.weather ?? 'clear', vehicle: mine?.vehicle ?? 'buggy', spawn: String(Math.max(0, room.players.findIndex(p => p.id === meId))) });
+    const q = new URLSearchParams({ mp: '1', ground: room.ground, weather: room.weather ?? 'clear', vehicle: mine?.vehicle ?? VEHICLES[0].key, spawn: String(Math.max(0, room.players.findIndex(p => p.id === meId))) });
     if (mine?.paint) q.set('paint', mine.paint);
     return withBase(`/sim/index.html?${q}`);
   });

@@ -22,15 +22,17 @@ const STARTER = { inputs: ['speed', 'line6', 'line15', 'line30', 'offset', 'yaw'
 const HIDDEN8 = { ...STARTER, h: 8 };
 
 // Measured on 24 Nov 2026 (#334), on the project's server while it was busy with other work: a home computer is
-// likely faster. A decision: aiNet in Node, millions of calls. Training: aiTrainSync in headless Chrome, one core,
-// the dune buggy on the sim's first track (771 m of road through the countryside).
+// likely faster. A decision: aiNet in Node, millions of calls. Training: aiTrainSync in headless Chrome, one core.
+// From nothing to a lap was measured again on 2 Dec 2026 (#377: the dune buggy it was first measured with is gone):
+// the Audi RS 6 on the figure-8 (1,327 m of road through the countryside), three runs with the starter and two with a
+// hidden layer of 8, each to its first lap in an exam (244 to 284 times real time on those runs).
 const PERF = {
   decision: [['16 weights (the starter)', '0.13'], ['82 weights (a hidden layer of 8)', '0.44'], ['642 weights (a hidden layer of 64, the lab’s biggest)', '3.4']],
   realTime: '220 to 340',            // times faster than real time, training on one core
   perGen: 'about a second',          // 16 tries of 15 s and an exam: some 270 s of driving
   decisionsPerGen: '16,000',
-  firstLap16: { gen: 10, seconds: 5, simMin: 23 },
-  firstLap82: { gen: 58, seconds: 41 },
+  firstLap16: { gens: '18, 21 and 23', seconds: '8 to 13', simMin: '33 to 54' },   // three runs
+  firstLap82: { gens: '22 and 38', seconds: '12 and 21' },                       // two runs
 };
 
 // how many weights (parameters) some well-known networks have, to put ours next to
@@ -295,11 +297,11 @@ export default async function TinyNeuralNetworks() {
           <div className="panel mt-5 p-5 sm:p-6">
             <h3 className="heading text-lg">From nothing to a lap</h3>
             <p className="mt-2 max-w-4xl text-sm text-pretty text-muted-foreground">
-              We trained the dune buggy on the sim’s first track (771 m of road through the countryside), starting from nothing, on one core. With
-              the starter’s {starter.weights} weights, the first full lap came at generation {PERF.firstLap16.gen}: {PERF.firstLap16.seconds} seconds of
-              real time, or about {PERF.firstLap16.simMin} minutes of driving for the network. A second try of exactly the same thing still hadn’t
-              lapped after 60 generations: that’s the luck. With a hidden layer of 8 ({hidden.weights} weights), the first lap came at generation{' '}
-              {PERF.firstLap82.gen}, after {PERF.firstLap82.seconds} seconds. After that, training goes on shaving tenths off the lap for as long as you let it.
+              We trained the Audi RS 6 on the figure-8 (1.3 km of road through the countryside), starting from nothing, on one core, three
+              times over. With the starter’s {starter.weights} weights, the first full lap came at generation {PERF.firstLap16.gens}: {PERF.firstLap16.seconds} seconds
+              of real time, or {PERF.firstLap16.simMin} minutes of driving for the network. Three tries of exactly the same thing, three different
+              answers: that’s the luck. With a hidden layer of 8 ({hidden.weights} weights), two tries first lapped at generation {PERF.firstLap82.gens},
+              after {PERF.firstLap82.seconds} seconds. After that, training goes on shaving tenths off the lap for as long as you let it.
             </p>
           </div>
           {duels.length > 0 && (

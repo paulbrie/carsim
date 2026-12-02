@@ -35,8 +35,9 @@ test('the scoreboard: car by car, the best human lap and the best network lap on
   const lake = await maps.create({ name: 'Lake', course: course(6) });
   const key = courseKey((await maps.get(lake.id)).course);
   const lap = (vehicle, id, time, mv = lake.updatedAt, ground = 'road') => recs.submit({ map: lake.id, mv, ground, vehicle, user: { id, name: id === 'a' ? 'Ann Lee' : 'Bob Ray' }, time });
-  lap('rs6', 'a', 31); lap('rs6', 'b', 30); lap('x7', 'a', 34); lap('supra', 'a', 29, lake.updatedAt - 1);   // (the Supra's: on an earlier layout)
+  lap('rs6', 'a', 31); lap('rs6', 'b', 30); lap('x7', 'a', 34); lap('p911', 'a', 29, lake.updatedAt - 1);   // (the 911's: on an earlier layout)
   lap('x7', 'b', 40, lake.updatedAt, 'sand');                                     // (from when there was a sand ground: off the boards since #373)
+  lap('supra', 'a', 20); lap('buggy', 'b', 21);                                    // (cars taken away in #377: off the boards too)
   await recs.flush();
   const save = (name, o, owner = 'a') => pilots.create({ name, training: training({ course: key, ...o }), owner, ownerName: 'Ann Lee' });
   const fast = await save('RS 6 quick', { bestLap: 29.5 }); t += 1000;
@@ -45,7 +46,8 @@ test('the scoreboard: car by car, the best human lap and the best network lap on
   await save('GLE, nobody drove it', { vehicle: 'gle63', bestLap: 35 }); t += 1000;
   await save('No lap yet', { vehicle: 'rs6', bestLap: null }); t += 1000;
   await save('Elsewhere', { course: 'zzzz', bestLap: 20 }); t += 1000;
-  await save('On earth', { ground: 'Earth', bestLap: 41 });
+  await save('On earth', { ground: 'Earth', bestLap: 41 }); t += 1000;
+  const old = await save('A buggy of before', { vehicle: 'buggy', vehicleName: 'Dune buggy', bestLap: 19 }); t -= 1000;
 
   const s = new Showcase(T.db, { now: () => t, ttlMs: 0 }), b = await s.board();
   assert.deepEqual(b.tracks.map(x => [x.id, x.key, x.wp.length, x.bridges]), [['lake', key, 6, 1], ['figure-8', courseKey(null), 16, 0]].sort((p, q) => b.tracks.findIndex(x => x.id === p[0]) - b.tracks.findIndex(x => x.id === q[0])));
@@ -62,6 +64,8 @@ test('the scoreboard: car by car, the best human lap and the best network lap on
   assert.deepEqual(q.w, [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]); assert.equal(q.weights, 6); assert.equal(q.savedAt, 1_000_000);
   assert.equal(big.w.length, 43); assert.deepEqual([big.h, big.handbrake, big.inputs], [8, true, ['speed']]);       // (no best kept: the weights it has)
   assert.equal((await s.networks({ weights: false }))[0].w, null);
+  // a car that is no longer in the sim: its network is kept (its owner still has it) and is on no list
+  assert.equal(b.networks.some(n => n.vehicle === 'buggy'), false); assert.equal((await s.networks()).some(n => n.id === old.id), true);
 
   // the map saved again: the laps and networks of the layout before are off its board
   t += 1000; await maps.update(lake.id, { course: course(7) });

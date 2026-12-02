@@ -2,7 +2,7 @@
 
 **Human drivers against tiny neural networks**, on the same simulated cars and tracks (https://carsim.paulbrie.com).
 A person can just drive, drive and build networks, or just build networks: both sides use the same vehicle sim.
-Drive alone with no account; sign in with Google to race up to eight drivers in a room (fifteen cars, earth or
+Drive alone with no account; sign in with Google to race up to eight drivers in a room (twelve cars, earth or
 road, the figure-8 or a map the super admin made) and to save a network on the server. The best lap of each side,
 car by car and track by track, is the leaderboard.
 
@@ -321,6 +321,26 @@ The cards covered the track, most of all in a small frame (a duel's, with what t
 The rail of buttons under the minimap and a room's best laps there get the room it leaves; the best laps stop above
 the damage card as well as the dial (the dial is now the shorter of the two).
 
+## The cars: those with a 3D model (#377)
+
+Twelve cars, each drawn from a detailed model (`public/sim/models/<key>.glb.gz`, `MODELS` in the engine): the Audi RS 6
+Avant, the BMW X7 M60i, the Lincoln Navigator, the Maserati Quattroporte Trofeo, the Jaguar XJR, the Mercedes-AMG SL 63,
+the Porsche 911 Turbo, the Porsche Cayenne Turbo S, the Ford Mustang Shelby GT500, the BMW X5 M Competition, the
+Mercedes-AMG GLE 63 S Coupé and the Volkswagen Arteon R. The first, the RS 6, is the car a new driver, a new room's
+first seat and `createSim()` get. The lists are `VEHICLE_LIST` in the engine and `VEHICLES` in `lib/race/shared.mjs`
+(the same keys in the same order: tests compare them with the tech page's and the module's).
+
+Four cars were taken away because they had no model and were drawn from the sim's own lofted shapes: the dune buggy, the
+Toyota GR Supra, the BMW 760i xDrive and the Porsche Cayenne S (`scripts/patches/nobuggy.py`, last in the chain: it cuts
+the three road cars' specs out and leaves the list above). What is left of the buggy is the chassis the original engine
+starts on (`car`, `BUGGY`, its hidden body): the boot leaves it at once for a listed car, so it is never drawn or
+driven. A key of one of the four that turns up later (this browser's last car, an old link) gets the RS 6. Their laps
+and saved networks stay in the database: the race rooms' best laps (`#recordsMsg` in the hub), the leaderboard and the
+networks page (`Showcase.board`) leave them out, a network's owner still finds it in the lab's list and can load its
+weights onto another car or delete it, and its preview says its car is gone. Since no car has a front axle to switch
+any more (that was the buggy's), the Car setup's Drive has the split alone. The notes further down that speak of the
+buggy or the Supra are measurements of their time.
+
 ## All-wheel drive's torque split
 
 A car with permanent all-wheel drive shares the engine's drive between its axles as a centre differential
@@ -338,7 +358,7 @@ what a driver may change on the car, and what each choice means:
 
 - **Drive**: a car driving all four wheels gets a slider for the front / rear share of the torque, any 5 % from
   100 / 0 to 0 / 100, with the car's own marked and one click away (the 4 key still goes round 50, 40, 30 and 20 %
-  front); the buggy also chooses rear-wheel or four-wheel drive; a rear-drive car says it has nothing to set. A
+  front); a rear-drive car says it has nothing to set (choosing rear- or four-wheel drive was the buggy's, gone in #377). A
   sentence says what that split does to the car, with the weight its front axle carries.
 - **Tires**: the car's three pressures (Shift+P as before), and a table of the tire model's own figures for each of
   them on the ground under the car: the contact patch, how deep the tire sinks, what rolling costs at 60 km/h, how
@@ -350,10 +370,10 @@ what a driver may change on the car, and what each choice means:
 
 The setup is the sim's (`scripts/patches/setup.py`: `SETUP`, `__sim.setup` — `get()`, `split(front)`, `drive(awd)`,
 `pressure(i)`, `figures(i)`); the drawer is its view (`public/sim/ui.js`, `#uiSetup` in `ui.css`). It is kept per car
-in this browser (`sandbuggy.split`, and `sandbuggy.setup` for the pressure and the buggy's drive; only what differs
+in this browser (`sandbuggy.split`, and `sandbuggy.setup` for the pressure, and a switchable drive if a car has one; only what differs
 from the car's own) and put back whenever that car is picked, alone, in the lab or in a race room. A training under
-way starts again when the setup changes (its workers have the car as it was), and another pressure or the buggy's
-other drive is part of the lab's exam like an uneven split: the best is examined again. `tireFigures` repeats
+way starts again when the setup changes (its workers have the car as it was), and another pressure (or
+other drive) is part of the lab's exam like an uneven split: the best is examined again. `tireFigures` repeats
 `stepCar`'s sums for a wheel at rest: change one, change the other (`test/setup.test.mjs` checks the terms).
 
 In a race room the room's own panel is down the same side, over the sim. The sim's page tells the room's when one of
@@ -455,7 +475,7 @@ The server keeps 2000 generations of the current chart (and a training up to 512
   (0 by default: it races the clock). The rivals are copies of the best, one every 10 generations (the last 4 kept,
   `AI.rvPool`; the best races the newest at once). Every exam is also a race: a lap from the grid alongside the
   newest rival, its impacts, damage and not finishing taken off the exam's score (`aiRaceCost`). **Race it** drives
-  ours against the best as rival, and shows the gap and contacts. Only with road cars (the buggy is built once).
+  ours against the best as rival, and shows the gap and contacts.
   **Rival car**: the same as ours, or another model, which then drives with its own best training on this course in
   this browser (`aiBrainOf`: the fastest lap among its trainings; train one with that car first) as it was trained:
   its inputs, size and outputs from the training's key, its pace notes, racing line and look-ahead from its exam's
@@ -936,7 +956,7 @@ browser ─ /race/[room] (React) ──postMessage── iframe /sim/index.html?
   `public/sim/index.html`, `public/sim/engine.js` and `public/sim/models/*.glb.gz`, with three.js
   0.160 served from `public/sim/vendor` instead of a CDN. Its multiplayer hooks are in one block
   (`MULTIPLAYER` in `engine.js`); `scripts/patches/` re-applies them to a new drop of the sim:
-  `node scripts/extract-engine.mjs new.html /tmp/x && python3 scripts/patches/mp-hooks.py /tmp/x/engine.js scripts/patches/mp-block.js && python3 scripts/patches/track-shape.py /tmp/x && python3 scripts/patches/gates.py /tmp/x && python3 scripts/patches/cameras.py /tmp/x && python3 scripts/patches/maps.py /tmp/x && python3 scripts/patches/road-level.py /tmp/x && python3 scripts/patches/damage.py /tmp/x && python3 scripts/patches/freelook.py /tmp/x && python3 scripts/patches/glass.py /tmp/x && python3 scripts/patches/weather.py /tmp/x && python3 scripts/patches/cars.py /tmp/x && python3 scripts/patches/even.py /tmp/x && python3 scripts/patches/bridges.py /tmp/x && python3 scripts/patches/grade.py /tmp/x && python3 scripts/patches/skids.py /tmp/x && python3 scripts/patches/grounds.py /tmp/x && python3 scripts/patches/autopilot.py /tmp/x && python3 scripts/patches/pause.py /tmp/x && python3 scripts/patches/circuits.py /tmp/x && python3 scripts/patches/contacts.py /tmp/x && python3 scripts/patches/bridge.py /tmp/x && python3 scripts/patches/lab-stops.py /tmp/x && python3 scripts/patches/tires.py /tmp/x && python3 scripts/patches/live.py /tmp/x && python3 scripts/patches/tracks.py /tmp/x && python3 scripts/patches/setup.py /tmp/x && python3 scripts/patches/net-laps.py /tmp/x && python3 scripts/patches/preview.py /tmp/x && python3 scripts/patches/keep.py /tmp/x && python3 scripts/patches/follow.py /tmp/x && python3 scripts/patches/sound.py /tmp/x && python3 scripts/patches/watch.py /tmp/x && python3 scripts/patches/net-save.py /tmp/x && python3 scripts/patches/hud.py /tmp/x && python3 scripts/patches/sees.py /tmp/x && python3 scripts/patches/smoke.py /tmp/x && python3 scripts/patches/cards.py /tmp/x` (ui.py, which only adds to index.html, before live.py).
+  `node scripts/extract-engine.mjs new.html /tmp/x && python3 scripts/patches/mp-hooks.py /tmp/x/engine.js scripts/patches/mp-block.js && python3 scripts/patches/track-shape.py /tmp/x && python3 scripts/patches/gates.py /tmp/x && python3 scripts/patches/cameras.py /tmp/x && python3 scripts/patches/maps.py /tmp/x && python3 scripts/patches/road-level.py /tmp/x && python3 scripts/patches/damage.py /tmp/x && python3 scripts/patches/freelook.py /tmp/x && python3 scripts/patches/glass.py /tmp/x && python3 scripts/patches/weather.py /tmp/x && python3 scripts/patches/cars.py /tmp/x && python3 scripts/patches/even.py /tmp/x && python3 scripts/patches/bridges.py /tmp/x && python3 scripts/patches/grade.py /tmp/x && python3 scripts/patches/skids.py /tmp/x && python3 scripts/patches/grounds.py /tmp/x && python3 scripts/patches/autopilot.py /tmp/x && python3 scripts/patches/pause.py /tmp/x && python3 scripts/patches/circuits.py /tmp/x && python3 scripts/patches/contacts.py /tmp/x && python3 scripts/patches/bridge.py /tmp/x && python3 scripts/patches/lab-stops.py /tmp/x && python3 scripts/patches/tires.py /tmp/x && python3 scripts/patches/live.py /tmp/x && python3 scripts/patches/tracks.py /tmp/x && python3 scripts/patches/setup.py /tmp/x && python3 scripts/patches/net-laps.py /tmp/x && python3 scripts/patches/preview.py /tmp/x && python3 scripts/patches/keep.py /tmp/x && python3 scripts/patches/follow.py /tmp/x && python3 scripts/patches/sound.py /tmp/x && python3 scripts/patches/watch.py /tmp/x && python3 scripts/patches/net-save.py /tmp/x && python3 scripts/patches/hud.py /tmp/x && python3 scripts/patches/sees.py /tmp/x && python3 scripts/patches/smoke.py /tmp/x && python3 scripts/patches/cards.py /tmp/x && python3 scripts/patches/nosand.py /tmp/x && python3 scripts/patches/nobuggy.py /tmp/x && python3 scripts/patches/scenery.py /tmp/x` (ui.py, which only adds to index.html, before live.py).
   Gates are 6 m tall (banner foot ~5 m) and fade to 25% when the camera comes within 6–15 m of one.
   The detailed models' driver's-seat camera sits 0.3 m ahead of (and 5 cm above) the driver's eyes.
   Eight of the detailed cars, the **Jaguar XJR** (X308), the **Mercedes-AMG SL 63**, the
@@ -1124,6 +1144,7 @@ A redeploy restarts the process: races in progress end, and the browsers reconne
 | `scripts/patches/sound.py` | the sound on or off (M, the rail's Sound): one switch, everywhere, remembered |
 | `scripts/patches/hud.py` | the read-out top left: the four tires' slip and sinking as a picture, the car as set; no speed, revs or gear (the dial's) |
 | `scripts/patches/cards.py` | the cards over the drive, small: the timer with the time, the last and the best lap alone (a click opens the rest), the dial and the minimap at half their size |
+| `scripts/patches/nobuggy.py` | only the cars with a 3D model: the buggy, the GR Supra, the 760i and the Cayenne S out of the lists and the specs; the sim starts on the RS 6 |
 | `scripts/patches/setup.py` | the car's setup: the drive, the split and the tires' pressure, kept per car; the figures for the Car setup drawer (U, `ui.js`) |
 | `public/sim/circuit-gen.js`, `scripts/patches/circuits.py`, `scripts/maps/generate.mjs` | the circuit generator (the editor's GENERATE A CIRCUIT, MY CIRCUITS; course files from node; tested in `test/circuit-gen.test.mjs`) |
 | `scripts/models/` | detailed car models from downloads (`cars.mjs`: what to take from each, `build-car.mjs`) |

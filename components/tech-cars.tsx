@@ -14,9 +14,8 @@ const deg = (rad: number) => `${n1(rad * 180 / Math.PI)}°`;
 const kmh = (ms: number) => ms * 3.6;
 const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
 
-/** What a car's drive is: RWD, AWD with its front/rear split, or the buggy's switchable 4WD. */
+/** What a car's drive is: RWD, or AWD with its front/rear split. */
 export function driveLabel(c: CarSpec) {
-  if (c.awdSwitchable) return 'RWD, 4WD on 4';
   if (c.drive === 'rwd') return 'RWD';
   return `AWD ${Math.round(c.split * 100)}/${Math.round((1 - c.split) * 100)}`;
 }
@@ -214,16 +213,16 @@ export function CarCards({ cars }: { cars: CarSpec[] }) {
             <div className="mt-5 grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
               <Group title="Body" rows={[
                 ['Mass', `${n0(c.mass)} kg`],
-                ['On the front axle', `${c.key === 'buggy' ? '≈ ' : ''}${pct(c.frontWeight)}`, 'Where the centre of mass sits between the axles'],
+                ['On the front axle', pct(c.frontWeight), 'Where the centre of mass sits between the axles'],
                 ['Wheelbase', `${n3(c.wheelbase)} m`],
                 ['Track front / rear', `${n3(c.trackF)} / ${n3(c.trackR)} m`],
                 ['Length × width', `${n2(c.length)} × ${n2(c.width)} m`],
-                ...(c.height != null ? [['Height', `${n2(c.height)} m`] as [string, string]] : []),
+                ['Height', `${n2(c.height)} m`],
                 ['Inertia pitch / yaw / roll', `${n0(c.inertia.pitch)} / ${n0(c.inertia.yaw)} / ${n0(c.inertia.roll)} kg·m²`, 'How hard the body is to rotate about each axis'],
               ]} />
               <Group title="Engine" rows={[
                 ['Idle / limiter', `${n0(e.idle)} / ${n0(e.limiter)} rpm`],
-                ['Converter stall', `${n0(e.stall)} rpm`, 'The engine speed the converter (the buggy: its centrifugal clutch) lets the engine reach at full throttle from rest'],
+                ['Converter stall', `${n0(e.stall)} rpm`, 'The engine speed the converter lets the engine reach at full throttle from rest'],
                 ['Driveline efficiency', pct(e.efficiency)],
                 ['Shifts up at', `${n0(e.shiftUp[0])}–${n0(e.shiftUp[1])} rpm`, 'From a light foot to full throttle'],
                 ['Shifts down below', `${n0(e.shiftDown[0])}–${n0(e.shiftDown[1])} rpm`, 'From a light foot to full throttle'],
@@ -255,7 +254,7 @@ export function CarCards({ cars }: { cars: CarSpec[] }) {
                 ['Travel', `${n0(c.suspension.travel * 1000)} mm`],
                 ['Damping bump / rebound', `${n1(c.suspension.bump / 1000)} / ${n1(c.suspension.rebound / 1000)} kN·s/m`],
                 ['Tire radius', `${n3(c.tire.radius)} m`, `Rolling radius at ${own.psi} psi`],
-                ['Tire width', `${n0(c.tire.width * 1000)} mm`, c.key === 'buggy' ? `Its contact width at ${own.psi} psi` : undefined],
+                ['Tire width', `${n0(c.tire.width * 1000)} mm`],
                 ['Wheel inertia', `${n1(c.tire.wheelInertia)} kg·m²`],
               ]} />
               <div className="sm:col-span-2">

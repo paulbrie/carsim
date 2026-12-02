@@ -1745,7 +1745,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyN') { document.getElementById('botBtn').click(); return; }
   if (e.code === 'KeyO') { document.getElementById('wxBtn').click(); return; }
   if (e.code === 'KeyV') { const keys = Object.keys(VEHICLE_LIST), i = (keys.indexOf(VEH.key) + 1) % keys.length; switchVehicle(keys[i]); flash(VEH.name, '#fff', 1.8); }
-  if (e.code === 'KeyX') { if (VEH.aids) { car.aids = !car.aids; flash(`Traction control and ABS ${car.aids ? 'on' : 'off'}`, '#fff', 1.6); } else flash('The buggy has no driver aids', '#fff', 1.5); }
+  if (e.code === 'KeyX') { if (VEH.aids) { car.aids = !car.aids; flash(`Traction control and ABS ${car.aids ? 'on' : 'off'}`, '#fff', 1.6); } else flash('This car has no driver aids', '#fff', 1.5); }
   if (e.code === 'KeyR' || (e.code === 'Enter' && car.wrecked)) { if (car.wrecked) repairCar(); respawn(); }
   if (e.code === 'KeyT') restartRun();
   if (e.code === 'KeyG') { setSurface(ROAD ? 'earth' : 'road'); flash(`Ground: ${groundName()}`, '#fff', 1.5); }
@@ -3809,10 +3809,6 @@ function bodyHit(V, h, vel) {
 function dentablesOf(V) {
   if (V.dentables) return V.dentables;
   const list = [];
-  if (V.key === 'buggy' && V !== BUGGY) {               // a copy of the buggy (another player's): the meshes marked on ours
-    V.vis.traverse(o => { if (o.isMesh && o.userData.sbDent) list.push(o); });
-    return V.dentables = list;
-  }
   const ex = new Set(V === BUGGY ? [...BUGGY.wheels.map(w => w.holder), ...BUGGY.wheels.map(w => w.vis.sus.coil.g), ...rig.links.map(l => l.m), rig.pole.g, rig.fan, rig.flame, rig.head?.parent, rig.steeringWheel?.parent]
     : [...V.wheels.map(w => w.holder), ...(V.built?.flames || [])]);
   V.vis.traverse(o => { if (!o.isMesh || !o.visible) return; for (let p = o; p && p !== V.vis; p = p.parent) if (ex.has(p)) return; list.push(o); });
@@ -4711,51 +4707,6 @@ function roadSpec(o) {
 }
 
 const ROAD_CARS = {
-  supra: roadSpec({
-    name: 'Toyota GR Supra', short: 'Supra', blurb: '3.0 turbo I6 · 285 kW · 500 Nm · RWD · 1,540 kg',
-    mass: 1540, frontWeight: 0.5, wb: 2.47, fo: 0.95, ro: 0.959, trackF: 1.594, trackR: 1.589, hpY: 0.0,
-    REST: 0.22, K: 49000, tireR: 0.33, tireW: 0.265, rimR: 0.241, H: 1.292, color: 0xb3121b, metallic: 0.35,
-    rimColor: 0x2a2c2f, rimRough: 0.45, caliper: 0xc8161d,
-    top: [[0, 0.33], [0.004, 0.47], [0.018, 0.56], [0.06, 0.635], [0.13, 0.69], [0.22, 0.74], [0.3, 0.785], [0.37, 0.835], [0.45, 1.06], [0.53, 1.245], [0.6, 1.292], [0.665, 1.282], [0.72, 1.2], [0.79, 1.06], [0.86, 0.995], [0.93, 0.985], [0.955, 1.005], [0.972, 0.975], [0.985, 0.925], [0.995, 0.85], [1, 0.77]],
-    bot: [[0, 0.26], [0.008, 0.16], [0.05, 0.12], [0.95, 0.13], [0.975, 0.22], [0.99, 0.29], [1, 0.31]],
-    belt: [[0, 0.46], [0.08, 0.6], [0.2, 0.7], [0.37, 0.805], [0.45, 0.86], [0.62, 0.905], [0.75, 0.94], [0.85, 0.95], [1, 0.86]],
-    halfW: [[0, 0.6], [0.018, 0.79], [0.07, 0.885], [0.2, 0.925], [0.33, 0.9], [0.45, 0.885], [0.62, 0.905], [0.76, 0.928], [0.9, 0.9], [0.975, 0.84], [1, 0.7]],
-    greenW: 0.66, cab: { ws: 0.37, bk: 0.84 },
-    dlo: [[1.78, 0.875], [2.33, 1.215], [2.78, 1.24], [3.05, 1.12], [3.17, 0.97], [2.6, 0.915]],
-    panes: [[[1.82, 0.885], [2.33, 1.205], [2.76, 1.228], [3.0, 1.12], [3.11, 0.975], [2.6, 0.925]]],
-    windshield: [[-0.6, 1.62], [0.6, 1.62], [0.53, 2.3], [-0.53, 2.3]],
-    backlight: [[-0.5, 3.03], [0.5, 3.03], [0.62, 3.6], [-0.62, 3.6]],
-    mirror: { d: 1.92, h: 0.97, mat: 'paint' },
-    exhausts: [{ x: 0.2, y: 0.25, r: 0.05 }],
-    rimFace: rr => spokeFace(rr, 10, 0.11, { taper: 0.4 }),
-    details({ project, both, sides, rect, roundRect, M }) {
-      // headlights: long swept units on top of the front wings
-      both('front', [[0.4, 0.655], [0.47, 0.705], [0.8, 0.735], [0.875, 0.705], [0.86, 0.655], [0.56, 0.625]], M.lens, 0.006);
-      for (const x of [0.52, 0.61, 0.7]) both('front', roundRect(x, 0.655, x + 0.06, 0.69, 0.012), M.drl, 0.011, { sub: 1 });
-      both('front', [[0.64, 0.5], [0.82, 0.555], [0.83, 0.54], [0.66, 0.485]], M.drl, 0.008, { sub: 2 });
-      // big centre intake + outer vertical intakes, splitter
-      project('front', [[-0.3, 0.45], [0.3, 0.45], [0.47, 0.34], [0.41, 0.2], [-0.41, 0.2], [-0.47, 0.34]], M.grille, 0.007);
-      both('front', [[0.6, 0.22], [0.78, 0.24], [0.81, 0.46], [0.7, 0.48], [0.6, 0.36]], M.grille, 0.007);
-      project('front', rect(-0.78, 0.15, 0.78, 0.18), M.trim, 0.009, { sub: 3 });
-      project('front', [[-0.06, 0.5], [0.06, 0.5], [0.09, 0.6], [-0.09, 0.6]], M.trim, 0.008);
-      // tail lights, diffuser, plate
-      both('rear', [[0.33, 0.865], [0.79, 0.885], [0.875, 0.85], [0.85, 0.8], [0.46, 0.81]], M.tail, 0.006);
-      both('rear', rect(0.6, 0.83, 0.7, 0.845), M.rev, 0.01, { sub: 1 });
-      project('rear', [[-0.62, 0.14], [0.62, 0.14], [0.66, 0.34], [-0.66, 0.34]], M.plastic, 0.007);
-      project('rear', rect(-0.05, 0.2, 0.05, 0.3), M.tail, 0.011, { sub: 1 });
-      project('rear', rect(-0.26, 0.48, 0.26, 0.6), M.plate, 0.008, { sub: 2 });
-      project('rear', rect(-0.85, 0.955, 0.85, 0.975), M.trim, 0.008);      // ducktail lip
-      // door shut lines and side vents
-      sides([[1.74, 0.24], [1.752, 0.24], [1.752, 0.87], [1.74, 0.87]], M.trim, 0.004, { sub: 2 });
-      sides([[2.94, 0.3], [2.952, 0.3], [2.952, 0.915], [2.94, 0.915]], M.trim, 0.004, { sub: 2 });
-      sides([[1.36, 0.56], [1.55, 0.6], [1.55, 0.64], [1.38, 0.62]], M.grille, 0.006);
-      sides([[1.85, 0.22], [2.95, 0.22], [2.95, 0.26], [1.85, 0.26]], M.trim, 0.005);
-    },
-    engine: { idle: 750, limiter: 7000, curve: [[700, 280], [1600, 470], [1800, 500], [5000, 500], [6000, 460], [6500, 420], [7100, 350]], gears: [5.25, 3.36, 2.17, 1.72, 1.31, 1.0, 0.82, 0.64], fd: 3.15, rev: 3.71, eff: 0.9, stall: 2300, upLo: 2100, upHi: 6600, upGround: 0, dnLo: 1250, dnHi: 3300 },
-    cda: 0.6, brake: 3600, steerLock: 0.56, awd: false, awdFixed: true,
-    pressures: [{ psi: 18, kpa: 124, w: 0.29, defl: 0.03 }, { psi: 26, kpa: 180, w: 0.27, defl: 0.016 }, { psi: 36, kpa: 248, w: 0.255, defl: 0.007 }],
-    sound: 'i6', cam: { back: 6.2, up: 2.2, hood: [0, 0.98, 0.35] },
-  }),
   x7: roadSpec({
     name: 'BMW X7 M60i', short: 'X7', blurb: '4.4 twin-turbo V8 · 390 kW · 750 Nm · AWD · 2,600 kg',
     split: 0.4,                                                         // the front's share of the drive (40/60)
@@ -4854,52 +4805,6 @@ const ROAD_CARS = {
     cda: 0.76, brake: 4800, steerLock: 0.55, awd: true, awdFixed: true,
     pressures: [{ psi: 20, kpa: 138, w: 0.31, defl: 0.03 }, { psi: 29, kpa: 200, w: 0.295, defl: 0.017 }, { psi: 38, kpa: 262, w: 0.285, defl: 0.007 }],
     sound: 'v8rs', cam: { back: 7.6, up: 2.6, hood: [0, 1.08, 0.5] },
-  }),  bmw7: roadSpec({
-    name: 'BMW 760i xDrive', short: '7 Series', blurb: '4.4 twin-turbo V8 · 400 kW · 750 Nm · xDrive · 2,345 kg',
-    mass: 2345, frontWeight: 0.5, wb: 3.215, fo: 0.95, ro: 1.226, trackF: 1.714, trackR: 1.736, hpY: -0.06,
-    REST: 0.22, K: 52000, tireR: 0.368, tireW: 0.27, rimR: 0.254, H: 1.544, color: 0x14181e, metallic: 0.75, Iw: 1.9,
-    rimColor: 0xc4c8cc, rimRough: 0.18, caliper: 0x1d4fd6,
-    top: [[0, 0.5], [0.004, 0.78], [0.015, 0.92], [0.04, 0.99], [0.1, 1.02], [0.2, 1.05], [0.29, 1.08], [0.35, 1.28], [0.42, 1.48], [0.5, 1.544], [0.62, 1.54], [0.7, 1.49], [0.78, 1.3], [0.84, 1.13], [0.9, 1.095], [0.95, 1.085], [0.975, 1.06], [0.99, 0.98], [1, 0.88]],
-    bot: [[0, 0.4], [0.012, 0.26], [0.05, 0.16], [0.93, 0.17], [0.965, 0.26], [0.99, 0.36], [1, 0.4]],
-    belt: [[0, 0.82], [0.15, 0.98], [0.29, 1.04], [0.5, 1.06], [0.8, 1.08], [0.93, 1.06], [1, 0.92]],
-    halfW: [[0, 0.8], [0.016, 0.92], [0.05, 0.96], [0.15, 0.975], [0.5, 0.962], [0.8, 0.975], [0.95, 0.95], [0.99, 0.88], [1, 0.8]],
-    greenW: 0.78, cab: { ws: 0.29, bk: 0.84 },
-    dlo: [[1.72, 1.06], [2.3, 1.45], [3.85, 1.48], [4.32, 1.2], [4.42, 1.09], [3.0, 1.07]],
-    dloChrome: true,
-    panes: [[[1.8, 1.075], [2.33, 1.435], [3.0, 1.455], [3.0, 1.075]], [[3.1, 1.075], [3.1, 1.46], [3.8, 1.47], [4.05, 1.32], [4.05, 1.08]], [[4.14, 1.085], [4.14, 1.27], [4.33, 1.12], [4.35, 1.09]]],
-    windshield: [[-0.74, 1.62], [0.74, 1.62], [0.66, 2.32], [-0.66, 2.32]],
-    backlight: [[-0.62, 3.88], [0.62, 3.88], [0.7, 4.5], [-0.7, 4.5]],
-    mirror: { d: 1.86, h: 1.08, mat: 'paint' },
-    exhausts: [{ x: 0.56, y: 0.27, shape: 'trap', w: 0.13, h: 0.05 }],
-    rimFace: rr => spokeFace(rr, 10, 0.075, { taper: 0.35 }),
-    details({ project, both, sides, rect, roundRect, grow, M }) {
-      // tall illuminated kidney grille
-      const kid = [[0.03, 0.46], [0.36, 0.44], [0.4, 0.5], [0.38, 0.96], [0.34, 0.99], [0.05, 0.99], [0.03, 0.96]];
-      both('front', grow(kid, 0.028), M.chrome, 0.006);
-      both('front', kid, M.trim, 0.009);
-      both('front', grow(kid, 0.011), M.drl, 0.0075, { sub: 2 });
-      for (let x = 0.065; x < 0.37; x += 0.05) both('front', rect(x, 0.48, x + 0.014, 0.96), M.chrome, 0.012, { sub: 2 });
-      // split lights: slim daytime strip on top, main lamps low in the bumper
-      both('front', [[0.45, 0.93], [0.86, 0.955], [0.92, 0.925], [0.87, 0.905], [0.46, 0.9]], M.drl, 0.008);
-      both('front', [[0.55, 0.56], [0.88, 0.58], [0.9, 0.71], [0.57, 0.7]], M.trim, 0.007);
-      for (const x of [0.62, 0.74]) both('front', roundRect(x, 0.6, x + 0.09, 0.67, 0.02), M.lens, 0.011, { sub: 1 });
-      project('front', [[-0.5, 0.2], [0.5, 0.2], [0.55, 0.36], [-0.55, 0.36]], M.grille, 0.007);
-      project('front', rect(-0.3, 0.37, 0.3, 0.44), M.plate, 0.008, { sub: 2 });
-      // thin tail lights joined by chrome, plate, diffuser
-      both('rear', [[0.42, 1.03], [0.93, 1.04], [0.955, 0.98], [0.9, 0.94], [0.47, 0.95]], M.tail, 0.006);
-      project('rear', rect(-0.42, 0.985, 0.42, 1.0), M.chrome, 0.008, { sub: 2 });
-      both('rear', rect(0.55, 0.96, 0.66, 0.975), M.rev, 0.011, { sub: 1 });
-      project('rear', rect(-0.28, 0.7, 0.28, 0.82), M.plate, 0.008, { sub: 2 });
-      project('rear', [[-0.85, 0.17], [0.85, 0.17], [0.88, 0.34], [-0.88, 0.34]], M.trim, 0.007);
-      // shut lines, flush handles, chrome sill
-      for (const d of [1.68, 3.05, 4.1]) sides([[d, 0.3], [d + 0.012, 0.3], [d + 0.012, 1.06], [d, 1.06]], M.trim, 0.004, { sub: 2 });
-      for (const d of [2.7, 3.7]) sides(roundRect(d, 0.98, d + 0.2, 1.01, 0.012), M.chrome, 0.008, { sub: 1 });
-      sides([[1.7, 0.3], [4.1, 0.3], [4.1, 0.335], [1.7, 0.335]], M.chrome, 0.005);
-    },
-    engine: { idle: 620, limiter: 6800, curve: [[600, 420], [1500, 690], [1800, 750], [5000, 750], [5500, 695], [6000, 630], [6900, 520]], gears: [5.25, 3.36, 2.17, 1.72, 1.31, 1.0, 0.82, 0.64], fd: 2.81, rev: 3.71, eff: 0.88, stall: 2100, upLo: 1900, upHi: 6400, upGround: 0, dnLo: 1150, dnHi: 3200 },
-    cda: 0.62, brake: 5000, steerLock: 0.52, awd: true, awdFixed: true,
-    pressures: [{ psi: 20, kpa: 138, w: 0.29, defl: 0.03 }, { psi: 30, kpa: 207, w: 0.275, defl: 0.016 }, { psi: 38, kpa: 262, w: 0.265, defl: 0.007 }],
-    sound: 'v8lux', cam: { back: 7.9, up: 2.6, hood: [0, 1.12, 0.5] },
   }),
   navigator: roadSpec({
     name: 'Lincoln Navigator', short: 'Navigator', blurb: '3.5 twin-turbo V6 · 328 kW · 692 Nm · 4x4 · 2,690 kg',
@@ -4948,49 +4853,6 @@ const ROAD_CARS = {
     cda: 1.3, brake: 5400, steerLock: 0.5, awd: true, awdFixed: true,
     pressures: [{ psi: 22, kpa: 152, w: 0.3, defl: 0.035 }, { psi: 30, kpa: 207, w: 0.285, defl: 0.02 }, { psi: 38, kpa: 262, w: 0.275, defl: 0.01 }],
     sound: 'v6tt', cam: { back: 8.8, up: 3.2, hood: [0, 1.5, 0.5] },
-  }),
-  cayenne: roadSpec({
-    name: 'Porsche Cayenne S', short: 'Cayenne', blurb: '4.0 twin-turbo V8 · 349 kW · 600 Nm · AWD · 2,160 kg',
-    mass: 2160, frontWeight: 0.55, wb: 2.895, fo: 0.98, ro: 1.055, trackF: 1.676, trackR: 1.653, hpY: -0.1,
-    REST: 0.24, K: 52000, tireR: 0.39, tireW: 0.28, rimR: 0.254, H: 1.697, color: 0x2c4f46, metallic: 0.6, Iw: 2.0,
-    rimColor: 0x8c9196, rimRough: 0.22, caliper: 0xc1121c,
-    top: [[0, 0.52], [0.004, 0.78], [0.018, 0.9], [0.05, 0.96], [0.12, 1.0], [0.22, 1.06], [0.3, 1.1], [0.37, 1.36], [0.45, 1.62], [0.55, 1.69], [0.72, 1.68], [0.85, 1.6], [0.92, 1.48], [0.955, 1.3], [0.975, 1.15], [0.99, 1.06], [1, 0.95]],
-    bot: [[0, 0.38], [0.012, 0.26], [0.06, 0.21], [0.92, 0.22], [0.96, 0.3], [0.985, 0.4], [1, 0.44]],
-    belt: [[0, 0.84], [0.15, 0.98], [0.3, 1.08], [0.5, 1.12], [0.8, 1.14], [0.92, 1.12], [1, 0.98]],
-    halfW: [[0, 0.82], [0.018, 0.94], [0.06, 0.98], [0.16, 0.99], [0.45, 0.965], [0.75, 0.99], [0.9, 0.975], [0.98, 0.92], [1, 0.84]],
-    greenW: 0.76, cab: { ws: 0.3, bk: 0.94 }, fenderRise: 0.03,
-    dlo: [[1.6, 1.09], [2.2, 1.58], [3.9, 1.62], [4.35, 1.4], [4.45, 1.16], [3.2, 1.12]],
-    panes: [[[1.67, 1.1], [2.22, 1.56], [2.82, 1.58], [2.82, 1.11]], [[2.92, 1.11], [2.92, 1.585], [3.75, 1.6], [3.75, 1.13]], [[3.84, 1.13], [3.84, 1.6], [3.9, 1.6], [4.32, 1.4], [4.38, 1.16]]],
-    windshield: [[-0.72, 1.6], [0.72, 1.6], [0.66, 2.25], [-0.66, 2.25]],
-    backlight: [[-0.6, 1.55], [0.6, 1.55], [0.64, 1.22], [-0.64, 1.22]], backlightView: 'rear',
-    mirror: { d: 1.72, h: 1.14, mat: 'paint' },
-    exhausts: [{ x: 0.5, y: 0.3, r: 0.045 }, { x: 0.62, y: 0.3, r: 0.045 }],
-    rimFace: rr => spokeFace(rr, 5, 0.15, { split: 0.06, hub: 0.07 }),
-    details({ project, both, sides, rect, roundRect, grow, M }) {
-      // four-point LED headlights on the raised wings
-      both('front', [[0.5, 0.86], [0.66, 0.925], [0.86, 0.905], [0.93, 0.83], [0.84, 0.775], [0.57, 0.78]], M.lens, 0.006);
-      for (const [x, y] of [[0.62, 0.86], [0.7, 0.86], [0.62, 0.81], [0.7, 0.81]]) both('front', roundRect(x, y, x + 0.055, y + 0.035, 0.008), M.drl, 0.011, { sub: 1 });
-      // three big intakes, no grille above the bumper
-      project('front', [[-0.42, 0.3], [0.42, 0.3], [0.46, 0.56], [-0.46, 0.56]], M.grille, 0.007);
-      both('front', [[0.55, 0.28], [0.92, 0.34], [0.93, 0.62], [0.62, 0.62], [0.52, 0.48]], M.grille, 0.007);
-      both('front', rect(0.62, 0.64, 0.86, 0.66), M.drl, 0.009, { sub: 1 });
-      project('front', rect(-0.85, 0.2, 0.85, 0.24), M.trim, 0.009, { sub: 3 });
-      project('front', rect(-0.26, 0.57, 0.26, 0.65), M.plate, 0.008, { sub: 2 });
-      // full-width light strip, tail lamps, plate, diffuser
-      project('rear', rect(-0.9, 1.135, 0.9, 1.15), M.tail, 0.008, { sub: 1 });
-      both('rear', [[0.5, 1.16], [0.92, 1.16], [0.96, 1.08], [0.9, 1.04], [0.55, 1.07]], M.tail, 0.006);
-      both('rear', rect(0.66, 1.08, 0.78, 1.095), M.rev, 0.011, { sub: 1 });
-      project('rear', rect(-0.28, 0.66, 0.28, 0.78), M.plate, 0.008, { sub: 2 });
-      project('rear', [[-0.86, 0.22], [0.86, 0.22], [0.9, 0.42], [-0.9, 0.42]], M.trim, 0.007);
-      // shut lines, handles, black lower side trim
-      for (const d of [1.62, 2.87, 3.8]) sides([[d, 0.3], [d + 0.012, 0.3], [d + 0.012, 1.12], [d, 1.12]], M.trim, 0.004, { sub: 2 });
-      for (const d of [2.55, 3.5]) sides(roundRect(d, 1.02, d + 0.19, 1.06, 0.015), M.paint, 0.008, { sub: 1 });
-      sides([[1.62, 0.26], [3.85, 0.26], [3.85, 0.33], [1.62, 0.33]], M.trim, 0.005);
-    },
-    engine: { idle: 650, limiter: 6800, curve: [[600, 350], [1500, 540], [2000, 600], [5000, 600], [6000, 555], [6500, 500], [6900, 440]], gears: [5.0, 3.2, 2.14, 1.72, 1.31, 1.0, 0.82, 0.64], fd: 3.21, rev: 3.48, eff: 0.88, stall: 2200, upLo: 2000, upHi: 6500, upGround: 0, dnLo: 1200, dnHi: 3400 },
-    cda: 0.98, brake: 5000, steerLock: 0.54, awd: true, awdFixed: true,
-    pressures: [{ psi: 20, kpa: 138, w: 0.305, defl: 0.032 }, { psi: 30, kpa: 207, w: 0.29, defl: 0.018 }, { psi: 38, kpa: 262, w: 0.28, defl: 0.008 }],
-    sound: 'v8p', cam: { back: 7.9, up: 2.8, hood: [0, 1.2, 0.5] },
   }),
   quattroporte: roadSpec({
     name: 'Maserati Quattroporte Trofeo', short: 'Quattroporte', blurb: '3.8 twin-turbo V8 · 427 kW · 730 Nm · RWD · 2,127 kg',
@@ -5334,13 +5196,9 @@ const BUGGY = {
   cam: { back: 7.5, up: 2.8, cockpit: [0.27, 0.95, -0.35] }, vis: buggy, pIdx: 1,
 };
 const VEHICLE_LIST = {
-  buggy: { name: 'Dune buggy', blurb: 'flat-four · 120 kW · 820 kg · long-travel' },
-  supra: { name: ROAD_CARS.supra.name, blurb: ROAD_CARS.supra.blurb },
-  x7: { name: ROAD_CARS.x7.name, blurb: ROAD_CARS.x7.blurb },
   rs6: { name: ROAD_CARS.rs6.name, blurb: ROAD_CARS.rs6.blurb },
-  bmw7: { name: ROAD_CARS.bmw7.name, blurb: ROAD_CARS.bmw7.blurb },
+  x7: { name: ROAD_CARS.x7.name, blurb: ROAD_CARS.x7.blurb },
   navigator: { name: ROAD_CARS.navigator.name, blurb: ROAD_CARS.navigator.blurb },
-  cayenne: { name: ROAD_CARS.cayenne.name, blurb: ROAD_CARS.cayenne.blurb },
   quattroporte: { name: ROAD_CARS.quattroporte.name, blurb: ROAD_CARS.quattroporte.blurb },
   xjr: { name: ROAD_CARS.xjr.name, blurb: ROAD_CARS.xjr.blurb },
   sl63: { name: ROAD_CARS.sl63.name, blurb: ROAD_CARS.sl63.blurb },
@@ -5351,6 +5209,10 @@ const VEHICLE_LIST = {
   gle63: { name: ROAD_CARS.gle63.name, blurb: ROAD_CARS.gle63.blurb },
   arteonr: { name: ROAD_CARS.arteonr.name, blurb: ROAD_CARS.arteonr.blurb },
 };
+// (#377) every car listed has a 3D model (MODELS). The buggy below is only the chassis the engine starts on: the boot
+// leaves it for START_CAR (or the car this browser, the room or the caller asks for) before anything is drawn or driven.
+const START_CAR = Object.keys(VEHICLE_LIST)[0];
+const carKeyOr = key => VEHICLE_LIST[key] ? key : START_CAR;          // a key no longer listed (the buggy, the Supra…): the first car
 const VEHICLES = { buggy: BUGGY };
 let VEH = BUGGY, VIS = buggy;
 
@@ -5375,10 +5237,10 @@ function makeRoadVehicle(key) {
   const sh = S.cab.ws - 0.035, camY = yG + Bs.sec(sh).yt + 0.17;
   return {
     key, name: S.name, short: S.short, mass: m, R: S.tireR + S.pressures[1].defl, REST: S.REST, K: S.K,
-    CB: 2 * 0.3 * Math.sqrt(S.K * m / 4), CR: 2 * 0.45 * Math.sqrt(S.K * m / 4), Iw: S.Iw || (key === 'supra' ? 1.4 : key === 'x7' ? 2.1 : 1.8),
+    CB: 2 * 0.3 * Math.sqrt(S.K * m / 4), CR: 2 * 0.45 * Math.sqrt(S.K * m / 4), Iw: S.Iw || (key === 'x7' ? 2.1 : 1.8),
     I: new THREE.Vector3(m * (L * L + H * H) / 12 * 0.75, m * (L * L + Wd * Wd) / 12 * 0.75, m * (Wd * Wd + H * H) / 12 * 0.7),
     wheels, hull, eng: S.engine, pressures: S.pressures, cda: S.cda, brake: S.brake, steerLock: S.steerLock, awd: S.awd, awdFixed: S.awdFixed, split: S.split ?? 0.5,
-    box: [hw, S.zF, S.zF - L], roofY: yG + 0.75 * H, underY: yG + clear + 0.06, sound: S.sound, engineFront: true, pops: key === 'x7' || key === 'bmw7' || key === 'navigator' ? 0.25 : 1, aids: true,
+    box: [hw, S.zF, S.zF - L], roofY: yG + 0.75 * H, underY: yG + clear + 0.06, sound: S.sound, engineFront: true, pops: key === 'x7' || key === 'navigator' ? 0.25 : 1, aids: true,
     cam: { back: S.cam.back, up: S.cam.up, cockpit: [0, camY, Z(sh)] }, vis: built.group, built, pIdx: 1,
   };
 }
@@ -5624,7 +5486,7 @@ function markVehicle() { for (const b of document.querySelectorAll('#vehBtns but
    They follow the racing line on rails with a speed profile from the corner radii and the surface grip,
    keep to lanes, pull out to pass, and bump the player's car physically.
    ===================================================================== */
-const BOT_CARS = ['rs6', 'supra', 'cayenne', 'bmw7', 'quattroporte', 'x7', 'navigator', 'p911', 'sl63', 'xjr', 'gt500', 'x5m', 'gle63', 'cayennets', 'arteonr'], BOT_PAINT = [0xe0b010, 0x4a90c8, 0x6fae1c, 0x4b1f6f];
+const BOT_CARS = ['rs6', 'quattroporte', 'x7', 'navigator', 'p911', 'sl63', 'xjr', 'gt500', 'x5m', 'gle63', 'cayennets', 'arteonr'], BOT_PAINT = [0xe0b010, 0x4a90c8, 0x6fae1c, 0x4b1f6f];
 const BOT_SKILL = [0.93, 0.97, 0.9, 1.0], BOT_LW = 2.5;
 const BOTS = { n: 0, list: [], hold: 0, path: null, pIdx: 0, order: [], el: null, T: 0 };
 if (!MP.on) try { BOTS.n = clamp(+(localStorage.getItem('sandbuggy.bots') || 0) | 0, 0, 4); } catch (e) { }
@@ -5898,7 +5760,8 @@ async function aiPreviewStart(id) {
     // its ground and car, then its track (the room map with its course; it learnt nothing else)
     const ng = n.ground === 'road' ? 'road' : 'earth';             // (#373) one trained on sand drives on earth
     if (ng !== (ROAD ? 'road' : COURSE.base)) setSurface(ng);
-    if (VEHICLE_LIST[n.vehicle] && n.vehicle !== VEH.key) switchVehicle(n.vehicle);
+    if (!VEHICLE_LIST[n.vehicle]) throw new Error(`its car (${n.vehicleName || n.vehicle || 'none named'}) is no longer in the sim`);
+    if (n.vehicle !== VEH.key) switchVehicle(n.vehicle);
     for (let k = 0; !TRK.list && k < 100; k++) await new Promise(res => setTimeout(res, 100));
     const t = TRK.list?.find(x => x.key === n.course) || null, own = !t, at = t || TRK.list?.find(x => x.id === 'figure-8');
     if (at && trkNow() !== at.id) { TRK.fresh = false; await trkPick(at.id); }
@@ -5980,7 +5843,7 @@ function pvBar(msg, n, where) {
   if (msg) { el.replaceChildren(mk('span', msg)); return; }
   const close = mk('button', '✕', 'float:right;margin:0 0 0 12px;font:inherit;border:0;border-radius:6px;padding:3px 8px;cursor:pointer;color:#fff;background:#ffffff26');
   close.title = 'Stop the preview: your own car and training'; close.addEventListener('click', e => { e.currentTarget.blur(); aiPreviewEnd(); });
-  const car = ROAD_CARS[n.vehicle]?.name || (n.vehicle === 'buggy' ? 'Dune buggy' : n.vehicle);
+  const car = ROAD_CARS[n.vehicle]?.name || n.vehicle;
   el.replaceChildren(close, mk('b', `Watching “${n.name}” drive`), mk('div', `by ${n.by || 'a driver'} · ${car} on ${where}, ${groundName().toLowerCase()} · ${n.weights} weights${n.h ? `, ${n.h} hidden` : ''} · ${n.bestLap != null ? 'its best lap ' + fmt(n.bestLap) : 'no lap yet'}`, 'opacity:.8;font-size:12px;margin-top:2px'),
     mk('div', 'Any driving key takes the wheel · I opens the lab', 'opacity:.6;font-size:11px;margin-top:4px'));
 }
@@ -6331,7 +6194,7 @@ function mpLap(t, valid) {
 
 function mpBootVehicle() {
   const key = MPQ.get('vehicle'), hex = hexOf(MPQ.get('paint'));
-  if (key && key !== 'buggy' && VEHICLE_LIST[key]) switchVehicle(key);
+  switchVehicle(carKeyOr(key));
   if (hex != null) setPaint(VEH, hex, true);
   const spawn = +MPQ.get('spawn');
   if (Number.isFinite(spawn) && spawn >= 0) mpGrid(spawn % 8);
@@ -6339,21 +6202,9 @@ function mpBootVehicle() {
 
 /* ---------- other players' cars ---------- */
 function mpMakeVehicle(key) {
-  if (key !== 'buggy' && ROAD_CARS[key]) {
-    const V = makeRoadVehicle(key); V.vis.visible = true;
-    if (MODELS[key]) loadModel(V);
-    return V;
-  }
-  // the buggy is built once, so copy it (as built: MP.buggyTpl, taken before ours could be dented), with its own paint
-  const vis = (MP.buggyTpl || buggy).clone(true), copies = new Map(), cl = m => copies.get(m) || (copies.set(m, m.clone()), copies.get(m));
-  const wheels = BUGGY.wheels.map(W => ({ hp: (W.hp0 || W.hp).clone(), front: W.front, holder: null, spinner: null }));
-  vis.traverse(o => {
-    if (o.isMesh && [].concat(o.material).some(m => m.userData.sbPaint)) o.material = Array.isArray(o.material) ? o.material.map(cl) : cl(o.material);
-    if (o.userData.sbWheel != null) wheels[o.userData.sbWheel].holder = o;
-    if (o.userData.sbSpin != null) wheels[o.userData.sbSpin].spinner = o;
-  });
-  vis.visible = true; scene.add(vis);
-  return { key: 'buggy', vis, wheels, R: BUGGY.R, REST: BUGGY.REST, K: BUGGY.K, mass: BUGGY.mass, I: BUGGY.I, box: BUGGY.box, roofY: BUGGY.roofY, paintMats: [...copies.values()], ownMats: [...copies.values()] };
+  const k = carKeyOr(key), V = makeRoadVehicle(k); V.vis.visible = true;
+  if (MODELS[k]) loadModel(V);
+  return V;
 }
 
 function mpLabel(text, col) {
@@ -6387,7 +6238,7 @@ function mpRoster(players) {
     if (pe && pe.key !== pl.vehicle) { mpDropPeer(pe); pe = null; }
     if (!pe) {
       const V = mpMakeVehicle(pl.vehicle); V.vis.visible = false;
-      pe = { id: pl.id, key: V.key === 'buggy' ? 'buggy' : pl.vehicle, V, buf: [], pos: new THREE.Vector3(), q: new THREE.Quaternion(), fx: 0, fz: 1, v: 0, spin: 0, steer: 0,
+      pe = { id: pl.id, key: pl.vehicle, V, buf: [], pos: new THREE.Vector3(), q: new THREE.Quaternion(), fx: 0, fz: 1, v: 0, spin: 0, steer: 0,
         sx: 0, sz: 0, wy: 0, vx: 0, vz: 0, kicks: [], shown: false, label: null, name: '', paint: undefined, col: '#fff' };
       if (pe.key !== pl.vehicle) pe.key = pl.vehicle;
       MP.peers.set(pl.id, pe);
@@ -6398,7 +6249,7 @@ function mpRoster(players) {
       pe.paint = pl.paint; const hex = hexOf(pl.paint);
       if (hex != null) { pe.V.mpPaint = hex; setPaint(pe.V, hex, false); }
     }
-    const col = pl.col || pl.paint || (pl.vehicle === 'buggy' ? '#d9360b' : '#' + new THREE.Color(ROAD_CARS[pl.vehicle]?.color ?? 0xffffff).getHexString());
+    const col = pl.col || pl.paint || '#' + new THREE.Color(ROAD_CARS[pl.vehicle]?.color ?? 0xffffff).getHexString();
     if (!pe.label || pe.name !== pl.name || pe.col !== col) {
       if (pe.label) { scene.remove(pe.label); pe.label.material.map.dispose(); pe.label.material.dispose(); }
       pe.name = pl.name; pe.col = col; pe.label = mpLabel(pl.name, col); pe.label.visible = false;
@@ -6496,7 +6347,7 @@ function mpApplyBest() {
   const mine = R.list.find(e => e.id === MP.myId && e.vehicle === VEH.key);
   if (mine) { lap.best = mine.time; lap.bestSplits = mine.mv === R.v && Array.isArray(mine.splits) ? mine.splits : []; }
   const seen = new Set();
-  for (const e of R.list) if ((e.vehicle === 'buggy' || ROAD_CARS[e.vehicle]) && !seen.has(e.vehicle)) { seen.add(e.vehicle); MP.recs.push(e); }
+  for (const e of R.list) if (ROAD_CARS[e.vehicle] && !seen.has(e.vehicle)) { seen.add(e.vehicle); MP.recs.push(e); }
   MP.carRecs = R.list.filter(e => e.vehicle === VEH.key);
 }
 // a best lap's driver as the lists show it: a network's (#333) in cyan, its maker in the tooltip
@@ -6526,7 +6377,7 @@ function mpRecRow() {
   const rows = all.slice(0, MP_REC_ROWS).map(e => [e, e.vehicle === VEH.key]);
   if (ours >= MP_REC_ROWS) rows.push([all[ours], true]);
   if (ours < 0) rows.push([null, true]);
-  const row = ([e, our]) => `<tr style="${our ? 'color:#ffd27d;font-weight:700' : ''}"><td>${mpEsc(e ? (ROAD_CARS[e.vehicle] || BUGGY).short : VEH.short)}</td>`
+  const row = ([e, our]) => `<tr style="${our ? 'color:#ffd27d;font-weight:700' : ''}"><td>${mpEsc(e ? ROAD_CARS[e.vehicle]?.short ?? e.vehicle : VEH.short)}</td>`
     + `<td>${e ? fmt(e.time) : '–'}</td><td style="text-align:left;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e ? mpWho(e) : 'no lap yet'}</td></tr>`;
   return `<table class="seg"><tr>${mpFoldHead('cars', 'th', '')}<th></th><th></th></tr>${rows.map(row).join('')}</table>`;
 }
@@ -6558,7 +6409,7 @@ const mpGhostDepth = new THREE.MeshBasicMaterial({ colorWrite: false });
 function mpGhostMsg(m) {
   if ((m.key || null) === mpGhost.key) return;
   mpDropGhost();
-  if (!m.key || typeof m.trace !== 'string' || !(m.vehicle === 'buggy' || ROAD_CARS[m.vehicle])) return;
+  if (!m.key || typeof m.trace !== 'string' || !ROAD_CARS[m.vehicle]) return;
   let u8; try { const s = atob(m.trace); u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i); } catch (e) { return; }
   const n = Math.floor(u8.length / (GH_F * 2)); if (n < 2) return;
   Object.assign(mpGhost, { key: m.key, dv: new DataView(u8.buffer), n, course: m.course, ground: m.ground, name: m.name, time: m.time, veh: m.vehicle, trace: m.trace, spin: 0, lookT: 0, old: [], pre: null, preN: 0, preW: [] });
@@ -6913,7 +6764,6 @@ if (MP.on) {
   document.body.classList.add('mp');
   BOTS.n = 0;
   MP.hits = new Map();
-  dentablesOf(BUGGY); MP.buggyTpl = buggy.clone(true);       // the others' buggies: copies of ours as built (its body meshes marked to dent)
   carHitHook = mpSendHit; carRepairHook = () => { if (!AI.training) mpPost({ t: 'repair' }); };
   // the chat (#325): Enter opens the race page's line to write on (a wrecked car's Enter still repairs it); the keys
   // held let go, as whenever the page loses the focus (the keyups go to the page, not to us)
@@ -7957,7 +7807,7 @@ function aiDrive(on, race = false) {
   }
   aiShow();
 }
-const aiRivalWhyNot = () => !ROAD_CARS[aiRivalKey()] ? 'A rival needs a road car' : `No autopilot trained for the ${ROAD_CARS[aiRivalKey()].name} on this course: train one with it first`;
+const aiRivalWhyNot = () => !ROAD_CARS[aiRivalKey()] ? 'A rival needs a car of the list' : `No autopilot trained for the ${ROAD_CARS[aiRivalKey()].name} on this course: train one with it first`;
 // Race it: on the grid alongside the rival, another of this car driven by the best network (Train's kind of rival: a
 // replay of its own laps, or a car that reacts)
 function aiRaceStart() {
@@ -9637,7 +9487,7 @@ setTimeout(() => {
   car.pos.set(0, 0, 0);
   buildCircuit();
   if (MP.on) mpBootVehicle();
-  else try { const sv = localStorage.getItem('sandbuggy.vehicle'); if (sv && sv !== 'buggy' && VEHICLE_LIST[sv]) switchVehicle(sv); } catch (e) { console.warn(e); }
+  else { let sv = null; try { sv = localStorage.getItem('sandbuggy.vehicle'); } catch (e) { console.warn(e); } switchVehicle(carKeyOr(sv)); }
   restartRun();
   setSurface(ROAD ? 'road' : COURSE.base);
   refreshChunks(car.pos.x, car.pos.z);

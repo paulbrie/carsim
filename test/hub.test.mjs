@@ -242,10 +242,10 @@ test('best laps: valid ones, per map, ground, car and driver, checked against th
   a.message({ t: 'lap', lap: 4, time: 36, valid: true });                // slower: kept as it was, nothing sent
   assert.equal(b.all('records').length, n);
   // another car is another record
-  a.message({ t: 'car', vehicle: 'supra' });
+  a.message({ t: 'car', vehicle: 'p911' });
   advance(34_000);
   a.message({ t: 'lap', lap: 5, time: 33, valid: true });
-  assert.deepEqual(a.last('records').list.map(e => [e.vehicle, e.time]), [['supra', 33], ['rs6', 35.5]]);
+  assert.deepEqual(a.last('records').list.map(e => [e.vehicle, e.time]), [['p911', 33], ['rs6', 35.5]]);
   // a race lap counts, from green
   b.message({ t: 'ready', ready: true }); a.message({ t: 'start' });
   b.message({ t: 'lap', lap: 1, time: 1, valid: true });                 // on the grid: no
@@ -376,9 +376,10 @@ test('a network\'s lap shows its maker\'s picture: kept with the lap, or found f
   const nets = { info: async id => { asked.push(id); return id === 'abcdefabcdef' ? { name: 'Swift', owner: 'u2', ownerName: 'Cleo', weights: 42, h: 4 } : null; } };
   const store = new RecordStore(null, { now: () => t });
   // laps of before: Cleo's saved network, Ann's unsaved one, without pictures; Cleo's own lap with hers
-  store.submit({ map: 'figure-8', mv: 0, ground: 'earth', vehicle: 'buggy', user: { id: 'tnn:abcdefabcdef', name: 'Swift' }, time: 40, net: { autopilot: 'abcdefabcdef', name: 'Swift', creator: 'Cleo' } });
-  store.submit({ map: 'figure-8', mv: 0, ground: 'earth', vehicle: 'buggy', user: { id: 'tnn:local:u1', name: 'Unsaved network' }, time: 41, net: { name: 'Unsaved network', creator: 'Ann' } });
-  store.submit({ map: 'figure-8', mv: 0, ground: 'earth', vehicle: 'buggy', user: { id: 'u2', name: 'Cleo', image: 'https://img/cleo' }, time: 42 });
+  store.submit({ map: 'figure-8', mv: 0, ground: 'earth', vehicle: 'rs6', user: { id: 'tnn:abcdefabcdef', name: 'Swift' }, time: 40, net: { autopilot: 'abcdefabcdef', name: 'Swift', creator: 'Cleo' } });
+  store.submit({ map: 'figure-8', mv: 0, ground: 'earth', vehicle: 'rs6', user: { id: 'tnn:local:u1', name: 'Unsaved network' }, time: 41, net: { name: 'Unsaved network', creator: 'Ann' } });
+  store.submit({ map: 'figure-8', mv: 0, ground: 'earth', vehicle: 'rs6', user: { id: 'u2', name: 'Cleo', image: 'https://img/cleo' }, time: 42 });
+  store.submit({ map: 'figure-8', mv: 0, ground: 'earth', vehicle: 'buggy', user: { id: 'u3', name: 'Dan' }, time: 39 });   // (#377) a car since taken away: kept, not sent to the rooms
   const hub = new RaceHub({ now: () => t, records: store, nets });
   const inbox = []; const c = hub.connect({ id: 'u1', name: 'Ann', image: 'https://img/ann' }, m => inbox.push(m));
   const list = () => inbox.filter(m => m.t === 'records').at(-1).list;
@@ -389,6 +390,7 @@ test('a network\'s lap shows its maker\'s picture: kept with the lap, or found f
   await settle();                                                                // (the saved one's owner, asked once)
   assert.equal(byId('tnn:abcdefabcdef').net.image, 'https://img/cleo');           // its owner, from her best lap
   assert.equal(byId('u2').net, undefined);
+  assert.equal(byId('u3'), undefined); assert.equal(store.list('figure-8', 'earth').some(e => e.id === 'u3'), true);
   assert.deepEqual(asked, ['abcdefabcdef']);
   // a new lap keeps it: Ann's unsaved network, then Cleo's saved one driven by Ann
   t += 31_000; c.message({ t: 'lap', lap: 1, time: 30, valid: true, net: { id: null } }); await settle();

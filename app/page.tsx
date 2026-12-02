@@ -89,7 +89,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
               [smallest ? String(smallest.weights) : '16', smallest ? 'weights in the smallest network to finish a lap' : 'weights in the network a training starts with'],
               [String(data.networks.length), `${data.networks.length === 1 ? 'network' : 'networks'} trained and saved`],
               [fights.length ? `${tnnWins} / ${fights.length}` : String(humanLaps), fights.length ? 'duels the networks lead, same car and track' : 'human best laps on the board'],
-              [String(VEHICLES.length), `cars on ${data.tracks.length || 1} ${data.tracks.length === 1 ? 'track' : 'tracks'}, three grounds`],
+              [String(VEHICLES.length), `cars on ${data.tracks.length || 1} ${data.tracks.length === 1 ? 'track' : 'tracks'}, two grounds`],
             ].map(([n, l], i) => (
               <div key={l} className={`p-5 sm:p-6 ${i ? 'border-white/8 max-md:odd:border-l md:border-l' : ''} ${i > 1 ? 'max-md:border-t' : ''}`}>
                 <dt className="sr-only">{l}</dt>
@@ -105,7 +105,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
       <Section id="play" eyebrow="Three ways in" title="Drive. Build. Or both.">
         <div className="grid gap-5 lg:grid-cols-3">
           <Way tone="human" icon={<Gauge />} kicker="Just drive" title="Take the wheel"
-            body="Pick one of fifteen cars, from a dune buggy to a 567 kW Mustang, and a ground: earth that packs and ruts under your tyres, or tarmac. Every gate, as fast as you can."
+            body="Pick one of twelve cars, from a 235 kW Arteon R to a 567 kW Mustang, and a ground: earth that packs and ruts under your tyres, or tarmac. Every gate, as fast as you can."
             points={['A room of your own, or up to eight drivers', 'A ghost of your best lap to chase', 'Every valid lap on the leaderboard']}>
             <Button asChild size="lg" className="px-4"><Link href="/lobby"><Play className="fill-current" /> Open a race room</Link></Button>
           </Way>
@@ -185,12 +185,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
         lead="A network gets no shortcuts: it turns the same wheel and presses the same pedals, through the same tyres, as you do. The same weights always drive the same lap.">
         <div className="mb-5 grid gap-5 lg:grid-cols-2">
           <Shot src="/showcase/road.webp" w={1440} h={780} alt="A red Audi RS 6 Avant on the tarmac of the figure-8 track, a bridge and two checkpoint gates behind it." caption="Tarmac: an Audi RS 6 Avant on the figure-8, the bridge behind." />
-          <Shot src="/showcase/earth.webp" w={1440} h={780} alt="A dune buggy on bare earth beside the start line of the figure-8, a trail of dust behind it and grassy hills beyond." caption="Earth: the dune buggy in the countryside, raising dust." />
+          <Shot src="/showcase/earth.webp" w={1440} h={780} alt="A brown Porsche Cayenne Turbo S on bare earth just past the start line of the figure-8, a trail of dust behind it, trees and hills beyond." caption="Earth: a Porsche Cayenne Turbo S in the countryside, raising dust." />
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[
             [<Mountain key="i" />, 'Ground that gives way', 'Tyres sink into earth and leave ruts, and the ground packs harder where cars have been; tarmac grips. The ruts a lap leaves are there on the next one.'],
-            [<Wrench key="i" />, 'Cars with their real numbers', 'Fifteen cars with their engines’ torque curves, gearboxes, weight and drivetrains, and synthesised engine sounds from a flat-four to a supercharged V8.'],
+            [<Wrench key="i" />, 'Cars with their real numbers', 'Twelve cars with their engines’ torque curves, gearboxes, weight and drivetrains, and synthesised engine sounds from a turbo four to a supercharged V8.'],
             [<Gauge key="i" />, 'Suspension and drivetrain', 'Sprung wheels on uneven ground, rear or all-wheel drive with a front-to-rear split you can move, traction control and ABS you can switch off.'],
             [<Repeat key="i" />, 'Damage that stays', 'Hit a gate post and the body crumples, glass cracks and breaks, parts come off, and the car drives worse for it.'],
             [<Timer key="i" />, 'Laps to the thousandth', 'Every gate in order or the lap does not count. Checkpoint splits, replays, and in race rooms a ghost car of the best lap.'],

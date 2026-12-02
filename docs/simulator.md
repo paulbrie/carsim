@@ -43,7 +43,7 @@ About 100 times faster than real time on one core. A sim takes a few seconds to 
 
 ### createSim(options)
 
-`await createSim({ car, ground, course, setup, endless })` makes a world of its own: one car on one course. Make as many as memory allows; they share nothing.
+`await createSim({ car, ground, course, setup, endless, region, route })` makes a world of its own: one car on one course. Make as many as memory allows; they share nothing.
 
 | Option | What | Default |
 | --- | --- | --- |
@@ -52,6 +52,8 @@ About 100 times faster than real time on one core. A sim takes a few seconds to 
 | `course` | a course: `{ wp: [[x, z], ...], ... }`, as the site serves them (below) or the course editor exports | a figure of eight, 735 m |
 | `setup` | `{ pressure, awd, split, aids }`, as `sim.setup()` | the car's own |
 | `endless` | a road's seed (letters and digits): the endless road instead of a course (below) | none |
+| `region` | a region's seed (letters and digits): its 100 × 100 km of roads instead of a course (below) | none |
+| `route` | on a region: `{ from, to }` (points: `'T12'` a town, `'m40@1234'` a road's metres) or `{ random: seed }` | none |
 
 The site's tracks are public: `GET {{SITE}}/api/tracks` lists them (`id`, `name`, `length`), and `GET {{SITE}}/api/tracks/<id>` gives one. Pass the answer as it is:
 
@@ -96,6 +98,7 @@ const sim = await createSim({ car: 'p911', ground: 'road', course: track });
            headingError,                        // the nose against the course's direction
            length },
   endless: { road, distance, over, origin },    // on the endless road (below), else null
+  region: { region, distance, road, limit, route, ... },   // on a region (below), else null
 }
 ```
 
@@ -187,6 +190,26 @@ console.log(sim.endlessRun(net, { km: 20 }));   // { km: 20.001, seconds: 610.5,
 ```
 
 In the game, the sim's rail has **Endless road** (in a race room, outside races): the same road from a seed, and the TNN lab's **Drive it** drives the lab's network on it. Its card (a click on the distance) sets the traffic; the TNN lab's **Use for traffic** (with driving: normal) makes the network the one its car's model drives with there.
+
+### A region and its routes
+
+`createSim({ car, region: 'abc12' })` puts the car in a region instead of on a course: 100 × 100 km of roads from that seed (the same seed, the same region): about 270 towns, the main roads between them (12 m wide, 90 km/h, 50 in the towns) and local roads off them (7 m, 70 km/h), meeting at junctions. The world is the endless road's, 400 m square around the car and moving with it, and `sim.course()` is the stretch of road around the car (120 m behind, 450 ahead). Without a route the stretch goes on the straightest way at each junction. `state().region` is `{ region, distance, over, origin, limit, speeding, road, town, bend, route }`: `road` the road the car is on (`{ id, kind, name, way }`), `town` the next one on it and how far, `route` the route's state (below) or `null`.
+
+**Routes.** A point in a region is a town's middle (`'T12'`) or a road's metres (`'m40@1234'`: road `m40`, 1,234 m from its start). `sim.route` plans and drives them:
+
+- `sim.route.plan(from, to)` gives `{ from, to, length, time, legs, turns }` or `null`: the quickest way by road at the roads' limits (`time` in seconds at them, `length` in metres), each `leg` a road (`{ road, from, to, dir }`, its metres from and to) and each `turn` where the route leaves a road (`{ at, turn }`: metres along it; `straight`, `slight left`, `left`, `sharp left`, the same right, and `arrive` at the end). The same points give the same route in every sim.
+- `sim.route.drive(from, to)` (or `sim.route.random(seed)`: two towns 3 to 12 km apart) makes it the route: the car goes to A facing its way, `sim.reset()` puts it back there, and the stretch follows the route through each junction, so the networks' inputs (the line, the pace notes, the feelers: they see the route's road, not one it doesn't take) lead along it. A car that leaves it on another road gets a new route from there to B. `sim.route.leave()` drops it.
+- `state().region.route` is `{ from, to, length, along, left, time, started, arrived, counts, replans, next, best }`: `along` and `left` in metres (`null` off the route), `time` the route's clock (it starts when the car moves off at A and stops at B), `next` the next turn (`{ turn, in, onto }`), `counts` whether an arrival is a record's (no reset, under 5 s off the roads), `best` this sim's best time on it.
+
+`sim.routeRun(network, { seconds })` is the test of a network on a route: at the wheel from A until it is at B, is wrecked, makes no headway for 20 s or `seconds` have gone (a minute plus a second for every 8 m of the route by default). It returns `{ arrived, time, seconds, km, length, left, why, counts, offRoad, speeding, replans, network }` (`why`: `arrived`, `wrecked`, `stuck` or `time`); the same network on the same route gives the same time.
+
+```js
+const sim = await createSim({ car: 'rs6', region: 'abc12', route: { random: 'one' } });
+console.log(sim.state().region.route.length);   // 8140
+console.log(sim.routeRun(net));                 // { arrived: true, time: 409.5, km: 8.144, why: 'arrived', speeding: 62.7, ... }
+```
+
+In the game, the rail's **Region** drives one; **F** opens its map to pick A and B (a town or any point of a road), and the route's record is kept per route and car.
 
 ### Everything else
 

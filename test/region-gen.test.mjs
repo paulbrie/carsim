@@ -98,3 +98,38 @@ test('where the car is, and the ways on from a junction', () => {
   assert.equal(back.node, 'T' + t.id);
   assert.equal(back.out.length, t.roads.length - 1);
 });
+
+test('routes from A to B: legs that join, the quickest at the limits, the same whichever tiles were built (#390)', () => {
+  const S = createRegion({ seed: 'test1', terrain });
+  const pos = (e, i) => { const F = S.fine(e); return { x: F.X[i], z: F.Z[i] }; };
+  const near = (p, q, m = 2) => Math.hypot(p.x - q.x, p.z - q.z) < m;
+  const t0 = S.start.town, far = S.towns.filter(t => Math.hypot(t.x - t0.x, t.z - t0.z) > 15000).sort((a, b) => Math.hypot(a.x - t0.x, a.z - t0.z) - Math.hypot(b.x - t0.x, b.z - t0.z))[0];
+  const ro = S.route({ town: t0.id }, { town: far.id });
+  assert.ok(ro && ro.legs.length >= 2, 'a route of several roads');
+  assert.ok(near(pos(ro.legs[0].e, ro.legs[0].a), t0) && near(pos(ro.legs.at(-1).e, ro.legs.at(-1).b), far), 'from A to B');
+  let L = 0;
+  ro.legs.forEach((g, k) => {
+    assert.equal(Math.sign(g.b - g.a), g.dir, `leg ${k} goes its way`);
+    L += Math.abs(g.b - g.a) * S.fine(g.e).ds;
+    const h = ro.legs[k + 1]; if (h) assert.ok(near(pos(g.e, g.b), pos(h.e, h.a)), `legs ${k} and ${k + 1} meet`);
+  });
+  assert.ok(Math.abs(L - ro.L) < 1e-6 && ro.L > Math.hypot(far.x - t0.x, far.z - t0.z));
+  assert.ok(ro.t > ro.L / 25 && ro.t < ro.L / 13.8, `${ro.t} s at the limits`);
+  // no quicker way through one of its towns: every leg's own road between its junctions is the one planned
+  const turns = S.routeTurns(ro);
+  assert.equal(turns.length, ro.legs.length); assert.equal(turns.at(-1).turn, 'arrive');
+  assert.ok(turns.every((t, k) => !k || t.at > turns[k - 1].at));
+  // a road's point on a local road, to a town: the same route in a region where other tiles were built first
+  const loc = S.edgesIn(-6000, -6000, 6000, 6000).find(e => e.cls === 'local' && e.ends[1]);
+  const A = { e: loc.id, s: 150 }, key = S.pointKey(A);
+  assert.deepEqual(S.parsePoint(key), A); assert.deepEqual(S.parsePoint('T' + far.id), { town: far.id });
+  const plan = Q => { const r = Q.route(Q.parsePoint(key), { town: far.id }); return r.legs.map(g => [g.e.id, g.a, g.b, g.dir]); };
+  const fresh = createRegion({ seed: 'test1', terrain }), busy = createRegion({ seed: 'test1', terrain });
+  busy.edgesIn(-12000, -12000, 12000, 12000);
+  assert.deepEqual(plan(fresh), plan(busy));
+  assert.equal(plan(fresh)[0][0], loc.id);
+  // facing the other way along A's road: it turns round only if that's quicker by more than a minute
+  const back = S.route(A, { town: far.id }, { dir0: -1 }), fwd = S.route(A, { town: far.id }, { dir0: 1 });
+  assert.ok(back && fwd && (fwd.legs[0].dir === 1 || fwd.t <= back.t + 60));
+  assert.equal(S.route({ town: t0.id }, { town: t0.id }), null);
+});

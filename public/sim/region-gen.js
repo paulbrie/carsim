@@ -21,6 +21,9 @@
 // - Speed limits, each way: 90 on a main road, 70 on a local one, 50 in a town (its radius around its middle), lower in
 //   a bend (what it takes at 4 m/s² across, rounded down to a sign; posted as far before it as 3 m/s² slows to it, lifted
 //   25 m after it), as the endless road's rule (END_LIMS / END_ALAT / END_DEC in endless-block.js).
+// - Routes (#390): from a point to another (a town's middle, or any point of a road) through the junctions, the quickest at
+//   the roads' own limits (route); the local roads of the two ends' tiles alone besides the main roads, so a route is the
+//   same whichever other tiles were built. Its turns, as a driver is told them (routeTurns).
 // The tiles that hold the roads (edgesIn) are the interface: an importer of a real place (OpenStreetMap's roads and an
 // elevation map) can give the sim the same edges and junctions.
 
@@ -451,6 +454,17 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
     }
     return best;
   };
+  /** The nearest point of a main road within maxD of (x, z), no tile built for it (#390: the region's map, zoomed out). */
+  R.nearestMain = (x, z, maxD = 50) => {
+    let best = null;
+    for (const e of mainsNear(x - maxD, z - maxD, x + maxD, z + maxD)) {
+      if (e.cls !== 'main') continue;
+      const c = nearestOn(e.c, x, z, maxD + 10); if (!c) continue;
+      const f = refine(e, c.i, x, z, maxD); if (!f) continue;
+      if (!best || f.d < best.d) best = { e, i: f.i, d: f.d };
+    }
+    return best;
+  };
   /** Going along e from point i in dir (1: to its end, -1: to its start): the next junction, and the roads out of it. */
   R.branches = (e, i, dir) => {
     const F = fine(e), s = i * F.ds;
@@ -473,5 +487,121 @@ export function createRegion({ seed = 'carsim', km = REGION_KM, terrain }) {
     const e = R.edges.get(t0.roads[0]), F = fine(e), atStart = e.ends[0].town === t0.id;
     R.start = { e, i: atStart ? 60 / F.ds : F.n - 1 - 60 / F.ds, dir: atStart ? 1 : -1, town: t0 };
   }
+
+  // ---- routes (#390) ----
+  // A point: { town } (its middle, where its main roads meet) or { e: a road's id, s: metres along it }. Its key ('T12',
+  // 'm40@1234', 'l3_-2_1@310') is what a route's record is kept by, with the region's seed and the car.
+  R.pointKey = p => p.town != null ? 'T' + p.town : `${p.e}@${Math.round(p.s)}`;
+  R.parsePoint = k => {
+    k = String(k); let m = /^T(\d+)$/.exec(k);
+    if (m) return T[+m[1]] ? { town: +m[1] } : null;
+    m = /^([ml][\w-]*)@(\d+)$/.exec(k); if (!m) return null;
+    if (m[1][0] === 'l') { const t = /^l(-?\d+)_(-?\d+)_/.exec(m[1]); if (!t) return null; tileOf(+t[1], +t[2]); }
+    const e = R.edges.get(m[1]); return e ? { e: e.id, s: Math.min(+m[2], fine(e).L) } : null;
+  };
+  // where it is: { e, s } on a road (a town: its first main road's end there), x, z
+  const pointOn = p => {
+    if (p.town != null) { const t = T[p.town], e = R.edges.get(t.roads[0]); return { e, s: e.ends[0].town === t.id ? 0 : fine(e).L, x: t.x, z: t.z, node: 'T' + t.id }; }
+    const e = R.edges.get(p.e); if (!e) return null;
+    const F = fine(e), i = clamp(p.s / F.ds, 0, F.n - 1), a = Math.floor(i), b = Math.min(F.n - 1, a + 1);
+    return { e, s: i * F.ds, x: F.X[a] + (F.X[b] - F.X[a]) * (i - a), z: F.Z[a] + (F.Z[b] - F.Z[a]) * (i - a), node: null };
+  };
+  R.pointAt = p => { const q = pointOn(p); return q && { x: q.x, z: q.z }; };
+  /** A point's name as a driver says it: a town's, or "<road> km 3.4". */
+  R.pointName = p => {
+    if (p.town != null) return T[p.town].name;
+    const e = R.edges.get(p.e); if (!e) return '?';
+    const where = e.cls === 'main' ? `${T[e.ends[0].town].name} – ${T[e.ends[1].town].name}` : `a local road off ${T[R.edges.get(e.ends[0].edge).ends[0].town].name} – ${T[R.edges.get(e.ends[0].edge).ends[1].town].name}`;
+    return `${where}, km ${(p.s / 1000).toFixed(1)}`;
+  };
+  /**
+   * The quickest way by road from A to B (at each road's limit: a main road's 90, a local one's 70; a town's 50 within its
+   * radius), through the junctions of the main roads and of the local roads in A's and B's tiles: { A, B, legs, L, t }
+   * or null (none). legs: [{ e (the road), a, b (its metre points, from and to), dir (1 along it, -1 back) }], one per
+   * road in turn; L its metres, t its seconds at the limits. dir0: the way the car faces at A (on a road): the other
+   * costs a minute (it turns round).
+   */
+  R.route = (A, B, { dir0 = 0 } = {}) => {
+    const pa = pointOn(A), pb = pointOn(B); if (!pa || !pb) return null;
+    // the local roads allowed: those of A's and B's tiles (built first), so other tiles built or not change nothing
+    const okLocal = new Set();
+    for (const p of [pa, pb]) {
+      const ti = Math.floor(p.x / TILE), tj = Math.floor(p.z / TILE);
+      for (const e of tileOf(ti, tj)) okLocal.add(e.id);
+      if (p.e.cls === 'local') okLocal.add(p.e.id);
+    }
+    const okEdge = e => e.cls !== 'local' || okLocal.has(e.id);
+    const okNode = j => (R.junctions.get(j) || []).every(b => okEdge(R.edges.get(b.e)));
+    const speed = e => e.lim / 3.6;
+    // the time from s0 to s1 along e (a main road's town ends at 50)
+    const cost = (e, s0, s1) => {
+      const a = Math.min(s0, s1), b = Math.max(s0, s1); let slow = 0;
+      if (e.cls === 'main') { const L = e.c.L; for (let k = 0; k < 2; k++) { const r = T[e.ends[k].town].radius, x0 = k ? L - r : 0, x1 = k ? L : r; slow += Math.max(0, Math.min(b, x1) - Math.max(a, x0)); } }
+      return (b - a - slow) / speed(e) + slow / (50 / 3.6);
+    };
+    // the next allowed node along e from s, its way (dir): { j, s } or null
+    const nextNode = (e, s, dir) => {
+      const L = e.nodes; if (dir > 0) { for (const q of L) if (q.s > s + 0.5 && okNode(q.j)) return q; }
+      else for (let k = L.length - 1; k >= 0; k--) { const q = L[k]; if (q.s < s - 0.5 && okNode(q.j)) return q; }
+      return null;
+    };
+    // Dijkstra over the junctions (few hundred): the starts, A's node or its road's next nodes either way
+    const dist = new Map(), prev = new Map(), done = new Set(), open = new Map();
+    const relax = (j, d, via) => { if (done.has(j)) return; const o = dist.get(j); if (o == null || d < o - 1e-9) { dist.set(j, d); prev.set(j, via); open.set(j, d); } };
+    const END = '#B';
+    const toB = (e, s, dir) => { if (pb.node || pb.e !== e) return null; const ds = pb.s - s; return ds * dir > 0.5 || Math.abs(ds) <= 0.5 ? pb.s : null; };
+    const fromAt = (e, s, d0, via0) => {                         // from point s of e, both ways: the next nodes, or B on the way
+      for (const dir of [1, -1]) {
+        if (dir < 0 && e.oneway) continue;                               // (one way only: from its start to its end)
+        const turn = dir0 && dir !== dir0 && !pa.node && via0 === null ? 60 : 0, nb = nextNode(e, s, dir), sb = toB(e, s, dir);
+        if (sb != null && (!nb || (sb - nb.s) * dir <= 0)) relax(END, d0 + turn + cost(e, s, sb), { from: via0, e, s0: s, s1: sb, dir });
+        if (nb) relax(nb.j, d0 + turn + cost(e, s, nb.s), { from: via0, e, s0: s, s1: nb.s, dir });
+      }
+    };
+    if (pa.node) { dist.set(pa.node, 0); prev.set(pa.node, null); open.set(pa.node, 0); }
+    else fromAt(pa.e, pa.s, 0, null);
+    while (open.size) {
+      let j = null, d = Infinity; for (const [k, v] of open) if (v < d || (v === d && k < j)) { d = v; j = k; }
+      open.delete(j); done.add(j);
+      if (j === END || j === pb.node) break;
+      for (const b of R.junctions.get(j) || []) { const e = R.edges.get(b.e); if (okEdge(e)) fromAt(e, b.s, d, j); }
+    }
+    const goal = pb.node || END; if (!done.has(goal)) return null;
+    const steps = []; for (let j = goal; prev.get(j); j = prev.get(j).from) steps.unshift(prev.get(j));
+    if (!steps.length) return null;                                  // (A is B)
+    // the legs: a road at a time (steps along one road the same way are one leg)
+    const legs = [];
+    for (const st of steps) {
+      const F = fine(st.e), a = Math.round(st.s0 / F.ds), b = Math.round(st.s1 / F.ds), last = legs[legs.length - 1];
+      if (last && last.e === st.e && last.dir === st.dir) last.b = b; else legs.push({ e: st.e, a, b, dir: st.dir });
+    }
+    let L = 0; for (const g of legs) L += Math.abs(g.b - g.a) * fine(g.e).ds;
+    return { A, B, legs, L, t: dist.get(goal) };
+  };
+  /**
+   * Its turns, as a driver is told them: at each change of road, { at (m along the route), leg (the one it turns onto),
+   * angle (rad, + left), turn ('straight' | 'slight left' | 'left' | 'sharp left' | the same right), others (roads there
+   * it doesn't take) }; and last { at: L, turn: 'arrive' }.
+   */
+  R.routeTurns = route => {
+    const out = []; let at = 0;
+    const head = (g, i, k) => { const F = fine(g.e), a = clamp(i, 0, F.n - 1), b = clamp(i + k * g.dir, 0, F.n - 1); return Math.atan2(F.X[b] - F.X[a], F.Z[b] - F.Z[a]); };
+    route.legs.forEach((g, k) => {
+      const F = fine(g.e); at += Math.abs(g.b - g.a) * F.ds;
+      const h = route.legs[k + 1]; if (!h) return;
+      const hin = head(g, g.b, -15) + Math.PI, hout = head(h, h.a, 15);  // (the way in: from 15 m before, reversed)
+      let t = hout - hin; t = Math.atan2(Math.sin(t), Math.cos(t));       // (+: left, as the sim's bends: a heading atan2(x, z) grows turning left)
+      const br = R.branches(g.e, g.b - g.dir, g.dir), others = br ? br.out.length - 1 : 0, A = Math.abs(t) * 180 / Math.PI, side = t > 0 ? 'left' : 'right';
+      out.push({ at, leg: k + 1, angle: t, turn: A < 20 ? 'straight' : A < 45 ? 'slight ' + side : A < 120 ? side : 'sharp ' + side, others });
+    });
+    out.push({ at, leg: route.legs.length - 1, angle: 0, turn: 'arrive', others: 0 });
+    return out;
+  };
+  /** A route between two towns from dice r() (0..1): from d0 to d1 m apart as the crow flies (none such: the nearest). */
+  R.randomRoute = (r, d0 = 3000, d1 = 12000) => {
+    const a = T[Math.floor(r() * T.length)], c = T.filter(t => t !== a && Math.hypot(t.x - a.x, t.z - a.z) >= d0 && Math.hypot(t.x - a.x, t.z - a.z) <= d1);
+    const b = c.length ? c[Math.floor(r() * c.length)] : T.filter(t => t !== a).sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0];
+    return R.route({ town: a.id }, { town: b.id });
+  };
   return R;
 }

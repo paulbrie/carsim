@@ -41,9 +41,11 @@ See README.md for the layout. Notes:
   before a replay's) `look-back.py`,
   a region, a road network 100 km on a side (#388: the endless road's world with the region's roads, `END.reg`; the code is
   `region-block.js`, the roads `public/sim/region-gen.js`) `region.py`,
+  routes in a region from A to B (#390: the region's map, F; the route driven, `REG.route`, its turns and records; the code is
+  `route-block.js`, the planner `R.route` in region-gen.js) `routes.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, replay-world, look-back, region, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, replay-world, look-back, region, routes, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes
@@ -99,6 +101,15 @@ See README.md for the layout. Notes:
   A buffer of positions moved wholesale at a shift (the skid marks') must name its whole range to three.js
   (`clearUpdateRanges`, `addUpdateRange(0, …)`): `needsUpdate` alone sends only the ranges already waiting, and the rest
   stayed 16 m off.
+- Routes in a region (#390, `routes.py` + `route-block.js`): a route is `REG.route` ({ A, B, key, legs, L, cum, turns }:
+  legs are a road's metre points from `a` to `b` its way, `dir`), its run `REG.rt`. The stretch's points carry their leg
+  (`REG.pk`, `REG.cur.k`: -1 off the route), so **a new way of making `TRACK` in a region must keep `rtWalks` first** or
+  the car's route stops at the next junction. The planner (`R.route`) uses only the main roads and the local roads of A's
+  and B's own tiles (and skips the junctions of any other tile's roads): keep it so, or a route depends on where the car
+  has been (a test plans one in two regions with different tiles built). A route's record key is the region's seed and
+  `R.pointKey` of A and B: a re-plan (the car left the route) changes its legs, never its key. region-gen.js is built into
+  the simulator module (`moduleAsValue` in `lib/sim-module/build.mjs`: `__REGION_GEN`, which `regLoad` takes first): keep it
+  plain top-level declarations with no imports, or the module's build throws.
 - A region (#388, `region.py` + `region-block.js`, README: A region) is the endless road's world (`END.on`) with `END.reg`
   set: the region's functions take over at the top of the endless road's (`endFill`'s roads, `endSlice`, `endLines`,
   `endFollow`, `endBuild`, `endPlace`, `endLap`, `endHud`, `endLim`...): **a new endless-road function that reads the one

@@ -665,6 +665,13 @@ seeing it) and the others' cars and the room's ghost aren't drawn.
   (`carsim.endless.best`, with the network's name if one drove it); a click opens the average speed and **New road** /
   **Restart**. A run ends when the car is wrecked, or when a network makes no headway for 20 s; **R** (or Enter, wrecked)
   puts the car back on the road where it is (a new run from there), **T** starts the road again.
+- **Signs, as on a normal road** (#380): speed limits of 30, 50, 70, 90 and 110 km/h on round signs where they change
+  (`endLim`: a bend's is what it allows at an easy 4 m/s² across, posted as far before it as 3 m/s² slows from 110, lifted
+  25 m after it; a higher limit shorter than 120 m between two lower ones isn't posted), a warning triangle 110 m before
+  each tight bend (radius under 80 m) with its arrow, and red chevron boards on the outside of the tightest (under 55 m).
+  The box under the timer shows the limit here as its sign, **SLOW DOWN** in red when more than 5 km/h over it, and
+  "⚠ sharp left 120 m" ahead of a tight bend. The time over the limit is counted for the run (opened card; `speeding` in
+  `endlessRun`): limits and warnings only, nothing slows the car.
 - **A network on it:** the TNN lab's **Drive it** drives the network the lab has, from the road's start (the road keeps its
   own copy of it, as a course does). No training there (nothing to lap), no rival, no bots, no course editor.
 - **In code:** `createSim({ endless: seed })` and `sim.endlessRun(network, { km })` (docs/simulator.md: The endless road):

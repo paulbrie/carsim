@@ -32,7 +32,7 @@ const endNewSeed = () => Math.floor(Math.random() * 36 ** 5).toString(36).padSta
 // their radius) turning 20° to 145°, and straights; never more than END_SWING off its way, so it never comes back on itself
 function endRoad(seed) {
   const rnd = endRng(seed), dir = rnd() * TAU;
-  Object.assign(END, { seed: String(seed), rnd, dir, sd: Math.sin(dir), cd: Math.cos(dir), X: [0], Z: [0], T: [endTerrain(0, 0)], Hr: [], th: dir, x: 0, z: 0, seg: { n: 120, k: 0, lt: 0, la: 120 }, segAt: 0, straight: true });
+  Object.assign(END, { seed: String(seed), rnd, dir, sd: Math.sin(dir), cd: Math.cos(dir), X: [0], Z: [0], T: [endTerrain(0, 0)], Hr: [], Rb: [Infinity], bends: [], lim: [], th: dir, x: 0, z: 0, seg: { n: 120, k: 0, lt: 0, la: 120 }, segAt: 0, straight: true });
 }
 function endSeg() {
   const E = END, r = E.rnd, rel = E.th - E.dir;
@@ -45,6 +45,7 @@ function endSeg() {
       let lt = Math.round(clamp(R / 3, 8, 45)), la = Math.round(Math.abs(d) * R - lt);
       if (la < 0) { lt = Math.max(4, Math.round(Math.abs(d) * R)); la = 0; }
       seg = { k: Math.sign(d) * Math.abs(d) / (lt + la), lt, la, n: 2 * lt + la };   // (k such that it turns d exactly)
+      E.bends.push({ s0: E.X.length, s1: E.X.length + seg.n - 1, R: 1 / Math.abs(seg.k), dir: Math.sign(seg.k) });   // (its points; + a left-hand bend)
     }
   }
   E.straight = !seg;
@@ -58,8 +59,42 @@ function endGrow(n) {
     if (E.segAt >= E.seg.n) endSeg();
     const k = endK(E.seg, E.segAt++), m = E.th + k / 2;
     E.th += k; E.x += Math.sin(m); E.z += Math.cos(m);
-    E.X.push(E.x); E.Z.push(E.z); E.T.push(endTerrain(E.x, E.z));
+    E.X.push(E.x); E.Z.push(E.z); E.T.push(endTerrain(E.x, E.z)); E.Rb.push(E.seg.k ? 1 / Math.abs(E.seg.k) : Infinity);
   }
+}
+// Its speed limits, as a normal road's signs (km/h, END_LIMS): in a bend what it allows at an easy 4 m/s² across (√(a R)),
+// rounded down to a sign; posted as far before it as 3 m/s² slows from 110 to it, and lifted 25 m after it; a higher
+// limit that would last under END_JOIN m between two lower ones is not posted (they join: an opening, the least over
+// every 120 m stretch, then the most of those over each point). Built a stretch at a time,
+// each point from the bends around it alone (the same whenever it is built)
+const END_LIMS = [30, 50, 70, 90, 110], END_VMAX = 110 / 3.6, END_ALAT = 4, END_DEC = 3, END_TIGHT = 80, END_CHEV = 55, END_JOIN = 120;
+const endQ = v => { let L = END_LIMS[0]; for (const x of END_LIMS) if (x <= v * 3.6 + 0.5) L = x; return L; };
+function endLim(s) {
+  const E = END;
+  if (s < E.lim.length) return E.lim[s];
+  const a = E.lim.length, S = s + 400, lo = Math.max(0, a - END_JOIN), hi = S + END_JOIN, z = new Uint8Array(hi - lo + 1).fill(110);
+  endGrow(hi + 300);
+  for (const b of E.bends) {
+    if (b.s0 > hi + 300) break;
+    const L = endQ(Math.sqrt(END_ALAT * b.R)); if (L >= 110) continue;
+    const from = b.s0 - Math.round((END_VMAX ** 2 - (L / 3.6) ** 2) / (2 * END_DEC)), to = b.s1 + 25;
+    for (let t = Math.max(lo, from); t <= Math.min(hi, to); t++) if (L < z[t - lo]) z[t - lo] = L;
+  }
+  const e = new Uint8Array(hi - lo + 1);                               // (the least over the END_JOIN m from each point)
+  for (let j = lo; j <= hi - END_JOIN; j++) { let m = 255; for (let t = j; t <= j + END_JOIN; t++) if (z[t - lo] < m) m = z[t - lo]; e[j - lo] = m; }
+  for (let i = a; i <= S; i++) { let m = 0; for (let j = Math.max(0, i - END_JOIN); j <= i; j++) { const v = j < lo ? 0 : e[j - lo]; if (v > m) m = v; } E.lim.push(m); }
+  return E.lim[s];
+}
+// the next tight bend (radius under END_TIGHT) that the point s is before or in: { b, in: metres to it (0 in it) } or null
+function endBendAhead(s, far = 300) {
+  const E = END; endGrow(s + far);
+  let lo = 0, hi = E.bends.length;                                     // (the first that ends at s or after: they come in order)
+  while (lo < hi) { const m = (lo + hi) >> 1; if (E.bends[m].s1 < s) lo = m + 1; else hi = m; }
+  for (let i = lo; i < E.bends.length; i++) {
+    const b = E.bends[i]; if (b.s0 > s + far) break;
+    if (b.s1 >= s && b.R < END_TIGHT) return { b, in: Math.max(0, b.s0 - s) };
+  }
+  return null;
 }
 // its height at point s: the ground under it, averaged over ±END_SM m (weighted to the middle)
 function endHr(s) {
@@ -186,6 +221,70 @@ function endLines() {
     END_LINE.mesh = new THREE.Mesh(g, END_LINE.mat); END_LINE.mesh.frustumCulled = false; END_LINE.mesh.receiveShadow = true; END_LINE.mesh.renderOrder = 1; scene.add(END_LINE.mesh);
   } else { END_LINE.mesh.geometry.dispose(); END_LINE.mesh.geometry = g; }
   END_LINE.mesh.visible = true;
+  endSigns();
+}
+// the signs along the stretch: the speed limit where it changes (and at the start), a warning triangle 110 m before a tight
+// bend, chevrons along the outside of the tightest; on the right, facing the cars coming (rebuilt with the lines)
+const END_SIGN = { group: null, tex: new Map(), geo: null, mats: new Map() };
+function endSignTex(key) {
+  if (END_SIGN.tex.has(key)) return END_SIGN.tex.get(key);
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+  if (key[0] === 'v') {                                   // a limit: white, a red ring, the number
+    g.fillStyle = '#d4201c'; g.beginPath(); g.arc(64, 64, 62, 0, TAU); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 64, 47, 0, TAU); g.fill();
+    g.fillStyle = '#111'; g.font = `bold ${key.length > 3 ? 44 : 54}px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(key.slice(1), 64, 68);
+  } else if (key[0] === 'w') {                            // a bend: a red triangle, white, the bend's arrow (wL: to the left)
+    const tri = (r, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(64, 64 - r); g.lineTo(64 + r * 0.92, 64 + r * 0.6); g.lineTo(64 - r * 0.92, 64 + r * 0.6); g.closePath(); g.fill(); };
+    g.lineJoin = 'round'; tri(66, '#d4201c'); tri(48, '#fff');
+    const m = key[1] === 'L' ? -1 : 1;
+    g.strokeStyle = '#111'; g.lineWidth = 8; g.beginPath(); g.moveTo(64 - 6 * m, 92); g.lineTo(64 - 6 * m, 72); g.quadraticCurveTo(64 - 6 * m, 52, 64 + 14 * m, 50); g.stroke();
+    g.fillStyle = '#111'; g.beginPath(); g.moveTo(64 + 26 * m, 50); g.lineTo(64 + 10 * m, 38); g.lineTo(64 + 10 * m, 62); g.closePath(); g.fill();
+  } else {                                                // a chevron board (cL: the bend goes left)
+    g.fillStyle = '#d4201c'; g.fillRect(0, 0, S, S);
+    const m = key[1] === 'L' ? -1 : 1; g.fillStyle = '#fff'; g.beginPath();
+    g.moveTo(64 + 30 * m, 64); g.lineTo(64 - 10 * m, 16); g.lineTo(64 - 34 * m, 16); g.lineTo(64 + 6 * m, 64); g.lineTo(64 - 34 * m, 112); g.lineTo(64 - 10 * m, 112); g.closePath(); g.fill();
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  END_SIGN.tex.set(key, t); return t;
+}
+function endSigns() {
+  if (AI_WK) return;
+  const E = END, { s0, s1 } = E.sl, list = [];                         // [key, s, metres to the right, height]
+  const place = (key, s, off, h) => { if (s >= 1 && s >= s0 && s < s1) list.push([key, s, off, h]); };
+  for (let s = Math.max(s0, 1); s < s1; s++) if (endLim(s) !== endLim(s - 1)) place('v' + endLim(s), s, ROAD_HALF + 1.8, 2);
+  place('v' + endLim(END_START), END_START - 4, ROAD_HALF + 1.8, 2);
+  for (const b of E.bends) {
+    if (b.s1 < s0 - 150) continue; if (b.s0 > s1 + 150) break;
+    if (b.R >= END_TIGHT) continue;
+    let w = b.s0 - 110; if (list.some(q => q[0][0] === 'v' && Math.abs(q[1] - w) < 12)) w -= 16;
+    place('w' + (b.dir > 0 ? 'L' : 'R'), w, ROAD_HALF + 1.8, 2);
+    if (b.R < END_CHEV) for (let q = b.s0 + 8; q <= b.s1 - 8; q += 12) place('c' + (b.dir > 0 ? 'L' : 'R'), q, (ROAD_HALF + 1.6) * b.dir, 1.05);
+  }
+  if (END_SIGN.group) { scene.remove(END_SIGN.group); for (const m of END_SIGN.group.children) m.dispose(); }
+  const G = END_SIGN.group = new THREE.Group(); G.name = 'endless signs'; scene.add(G);
+  const geo = END_SIGN.geo ||= { pole: new THREE.CylinderGeometry(0.04, 0.04, 1, 6).translate(0, 0.5, 0), disc: new THREE.CircleGeometry(0.42, 28), tri: new THREE.PlaneGeometry(0.95, 0.95), board: new THREE.PlaneGeometry(0.5, 0.62), back: new THREE.CircleGeometry(0.42, 28).rotateY(Math.PI) };
+  const poleMat = END_SIGN.pole ||= new THREE.MeshStandardMaterial({ color: 0x8a8d90, roughness: 0.5, metalness: 0.4 });
+  const backMat = END_SIGN.back ||= new THREE.MeshStandardMaterial({ color: 0x777a7e, roughness: 0.6, metalness: 0.3 });
+  const items = list.map(([key, s, off, h]) => {
+    const tx = E.X[s + 1] - E.X[s], tz = E.Z[s + 1] - E.Z[s], x = E.X[s] - E.ox - tz * off, z = E.Z[s] - E.oz + tx * off;
+    return { key, x, z, y: heightAt(x, z), h, rot: Math.atan2(-tx, -tz) };
+  }).filter(it => Math.abs(it.x) < HALF - 20 && Math.abs(it.z) < HALF - 20);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  const inst = (g, mat, its, at) => {
+    if (!its.length) return;
+    const M = new THREE.InstancedMesh(g, mat, its.length);
+    its.forEach((it, i) => { at(it); M.setMatrixAt(i, m4.compose(v, q.setFromEuler(e.set(0, it.rot, 0)), sc)); });
+    M.castShadow = true; M.receiveShadow = true; G.add(M);
+  };
+  inst(geo.pole, poleMat, items, it => { v.set(it.x, it.y - 0.1, it.z); sc.set(1, it.h + 0.1 + (it.key[0] === 'c' ? 0.3 : 0.42), 1); });
+  for (const key of new Set(items.map(it => it.key))) {
+    const mat = END_SIGN.mats.get(key) || new THREE.MeshStandardMaterial({ map: endSignTex(key), roughness: 0.55, transparent: key[0] === 'w', alphaTest: key[0] === 'w' ? 0.5 : 0 });
+    END_SIGN.mats.set(key, mat);
+    const g = key[0] === 'v' ? geo.disc : key[0] === 'w' ? geo.tri : geo.board, its = items.filter(it => it.key === key);
+    // (a hair in front of the pole, towards the cars coming)
+    inst(g, mat, its, it => { v.set(it.x - Math.sin(it.rot + Math.PI) * 0.05, it.y + it.h, it.z - Math.cos(it.rot + Math.PI) * 0.05); sc.set(1, 1, 1); });
+    if (key[0] === 'v') inst(geo.back, backMat, its, it => { v.set(it.x - Math.sin(it.rot + Math.PI) * 0.045, it.y + it.h, it.z - Math.cos(it.rot + Math.PI) * 0.045); sc.set(1, 1, 1); });
+  }
 }
 // the scenery of the world as it is now (scnItems' rules, on its 7 m grid in the world's own metres: a tree stays where it was)
 function endScenery() {
@@ -283,10 +382,19 @@ function endFollow() {
   E.sCar = bi; E.off = Math.sqrt(bd);
 }
 // a run: from the road's point s, now
-function endRunStart(s) { END.run = { s0: s, max: s, t0: simTime, at: simTime, over: null, net: AI.drive ? aiNetMark() : null }; }
+function endRunStart(s) { END.run = { s0: s, max: s, t0: simTime, at: simTime, over: null, net: AI.drive ? aiNetMark() : null, fast: 0 }; }
+// the speed now against the limit here (km/h): over it by more than 5 is speeding (END.run.fast: its seconds this run)
+const endSpeed = () => Math.abs(car.vel.x * fwd.x + car.vel.z * fwd.z) * 3.6;
+const endSpeeding = () => endSpeed() > endLim(END.sCar) + 5;
 const endKm = m => `${(m / 1000).toFixed(m < 100000 ? 2 : 1)} km`;
 const endDist = () => END.run ? END.run.max - END.run.s0 : 0;
 const endTime = () => END.run ? (END.run.over ? END.run.end : simTime) - END.run.t0 : 0;
+// what the simulator module's state() says of it
+function endState() {
+  const R = END.run, bd = endBendAhead(END.sCar, 300);
+  return { road: END.seed, distance: endDist(), over: R?.over || null, origin: [END.ox, END.oz], limit: endLim(END.sCar), speeding: Math.round((R?.fast || 0) * 100) / 100,
+    bend: bd ? { in: bd.in, dir: bd.b.dir > 0 ? 'left' : 'right', radius: Math.round(bd.b.R) } : null };
+}
 const endBestKey = () => `${END.seed}|${VEH.key}`;
 function endBest() { return (trkGet('carsim.endless.best', {}) || {})[endBestKey()] || null; }
 function endOver(why) {
@@ -308,6 +416,7 @@ function endLap(dt) {
   if (R && !R.over) {
     if (E.sCar > R.max) { R.at = simTime; R.max = E.sCar; }
     if (R.net && !AI.drive) R.net = null;                             // (taken over: a driver's run)
+    if (endSpeeding()) R.fast += dt;
     if (car.wrecked) endOver('wrecked');
     else if (AI.drive && simTime - R.at > 20) endOver('stuck');
   }
@@ -365,8 +474,9 @@ function endOff() {
   if (!END.on) return;
   END.on = false; END.ox = END.oz = 0; endTex(); END.run = null;
   if (END_LINE.mesh) END_LINE.mesh.visible = false;
+  if (END_SIGN.group) { scene.remove(END_SIGN.group); for (const m of END_SIGN.group.children) m.dispose(); END_SIGN.group = null; }
   if (COURSE.endless) COURSE = END.prev.course;
-  document.getElementById('arrow').style.visibility = '';
+  document.getElementById('arrow').style.visibility = ''; delete document.getElementById('dist').dataset.end;
   if (!AI.training) AI.key = null;                                     // (the course's own training, when next asked)
   if (BOTS.n) setTimeout(() => { if (!END.on && !BOTS.list.length) setBots(BOTS.n); }, 0);
 }
@@ -386,11 +496,17 @@ function endHud() {
     <div class="cur fold" data-fold="more" title="${more ? 'Hide' : 'Show'} the road's details" style="white-space:pre">${pad((m / 1000).toFixed(2), 6)} km</div>
     <div class="row"><span>TIME ${fmt(t)}</span><span${b?.net ? ` style="color:#58d6e6" title="By the network ${mpEsc(b.net.name)} (${mpEsc(b.net.creator)})"` : ''}>BEST ${b ? endKm(b.m) : '–'}</span></div>${who}${!more ? '' : `
     <div class="row" style="font-size:12px;margin-top:4px"><span>${t > 1 ? Math.round(m / t * 3.6) : 0} km/h average</span><span>${Math.round(Math.abs(car.vel.dot(fwd)) * 3.6)} km/h now</span></div>
+    <div class="row" style="font-size:12px${R?.fast > 0.5 ? ';color:#ffb27a' : ''}"><span>over the limit ${R ? R.fast.toFixed(1) : '0.0'} s${t > 1 && R ? ` (${Math.round(R.fast / t * 100)} %)` : ''}</span></div>
     <div class="row" style="margin-top:6px"><button type="button" data-end="new" title="Another road">New road</button><button type="button" data-end="restart" title="From the start of this road (T)">Restart</button></div>`}`;
   document.getElementById('nav').style.top = (timerEl.offsetHeight + 24) + 'px';
   drawDamage();
   toastEl.textContent = lap.msgT > 0 ? lap.msg : ''; toastEl.style.color = lap.msgCol; toastEl.style.opacity = lap.msgT > 0 ? Math.min(1, lap.msgT * 2) : 0;
-  document.getElementById('dist').textContent = R && !R.over ? `${pad(Math.round(m), 6)} m` : 'R: back on the road';
+  // the box under it: the limit here as its sign, SLOW DOWN over it, the next tight bend (fields as wide as their widest)
+  const lim = endLim(END.sCar), fast = endSpeeding(), bd = endBendAhead(END.sCar, 250);
+  const sign = `<span style="display:inline-block;width:28px;height:28px;box-sizing:border-box;border:3.5px solid #d4201c;border-radius:50%;background:#fff;color:#111;font:700 11px/21px Arial,sans-serif;text-align:center;vertical-align:middle;letter-spacing:-.5px">${lim}</span>`;
+  const bend = bd ? `<span style="color:#ffd27d">⚠ sharp ${bd.b.dir > 0 ? 'left ' : 'right'}${bd.in ? pad(Math.round(bd.in / 10) * 10, 4) + ' m' : '   now'}</span>` : '';
+  const html = R && R.over ? 'R: back on the road' : `${sign} <span style="white-space:pre;${fast ? 'color:#ff6a5a;font-weight:700' : 'opacity:.75'}">${fast ? 'SLOW DOWN' : 'limit    '}</span>${bend ? `<br>${bend}` : ''}`;
+  const de = document.getElementById('dist'); if (de.dataset.end !== html) { de.dataset.end = html; de.innerHTML = html; }
   // the minimap: the road around the car, the car in its middle
   const c = mapCtx, W = mapCv.width, s = (W - 32) / 520;
   mapB = { x0: car.pos.x - 260, z0: car.pos.z - 260, s, ox: 16, oz: 16 };

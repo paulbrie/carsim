@@ -199,7 +199,8 @@ test('carsim.mjs: the endless road (#380): a road of its own from a seed, the wo
   const b = await M.createSim({ car: 'rs6', endless: 'e380' });
   try {
     const s0 = a.state();
-    assert.deepEqual(s0.endless, { road: 'e380', distance: 0, over: null, origin: s0.endless.origin });
+    assert.deepEqual({ ...s0.endless, origin: null, bend: null }, { road: 'e380', distance: 0, over: null, origin: null, limit: s0.endless.limit, speeding: 0, bend: null });
+    assert.ok([30, 50, 70, 90, 110].includes(s0.endless.limit));
     assert.equal(a.course().gates.length, 0, 'no gates, no laps');
     // the hand-made network of the training test, towards the line by the pace notes: far down the road, as far in both sims
     const net = { inputs: ['speed', 'line6', 'line15', 'line30', 'offset', 'yaw', 'pace'], h: 0, w: [0, -0.8, -2.2, 0, 0, 0, 0, -40, 0, 0, 0, 0, 0, 4, 0, 28] };
@@ -212,10 +213,22 @@ test('carsim.mjs: the endless road (#380): a road of its own from a seed, the wo
     assert.ok(Math.abs(s.car.y - a.heightAt(s.car.x, s.car.z)) < 1.5);
     assert.deepEqual({ ...b.endlessRun(net, { km: 1.5 }), network: null }, { ...r, network: null }, 'the same road, the same run');
     assert.deepEqual(b.state().car.x, s.car.x);
+    // the speed limits (#380): a normal road's signs, never more than a tight bend allows across at 4 m/s², lower already
+    // well before it; the next tight bend said; the seconds over the limit counted
+    const E = a.raw.endless, tight = E.END.bends.filter(q => q.R < 80 && q.s0 > 200 && q.s1 < 1500);
+    assert.ok(tight.length >= 1, 'a tight bend in the first 1.5 km');
+    for (const q of tight) for (const at of [q.s0 - 60, q.s0, (q.s0 + q.s1) >> 1]) assert.ok(E.lim(at) <= Math.sqrt(4 * q.R) * 3.6 + 0.5, JSON.stringify({ q, at, lim: E.lim(at) }));
+    for (let at = 0; at < 1500; at += 7) assert.ok([30, 50, 70, 90, 110].includes(E.lim(at)));
+    const all = E.END.bends.filter(q => q.R < 80), t0 = tight.find(q => !all.some(o => o !== q && o.s1 >= q.s0 - 100 && o.s0 < q.s0)), ahead = E.bendAhead(t0.s0 - 100);
+    assert.deepEqual([ahead.b, ahead.in], [t0, 100]);
+    assert.equal(typeof r.speeding, 'number'); assert.ok(r.speeding >= 0 && r.speeding <= r.seconds);
     // a network that doesn't drive: stuck after 20 s; a sim of a course has no endless road
     assert.equal(a.endlessRun({ ...net, w: net.w.map(() => 0) }).why, 'stuck');
     assert.throws(() => a.train(1), /not on the endless road/); assert.throws(() => a.exam(net), /no laps/);
   } finally { a.dispose(); b.dispose(); }
+  // the limits come out the same whatever order they are asked in (built a stretch at a time)
+  const d = await M.createSim({ car: 'rs6', endless: 'e380' }), e = await M.createSim({ car: 'rs6', endless: 'e380' });
+  try { const D = d.raw.endless, F = e.raw.endless; D.lim(2999); for (let at = 0; at < 3000; at += 13) assert.equal(D.lim(at), F.lim(at), `at ${at}`); } finally { d.dispose(); e.dispose(); }
   const c = await M.createSim({ car: 'rs6' });
   try { assert.throws(() => c.endlessRun({}), /a sim of the endless road/); assert.equal(c.state().endless, null); } finally { c.dispose(); }
 });

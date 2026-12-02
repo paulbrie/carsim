@@ -139,7 +139,7 @@ if (PV.id && /^[a-z0-9]{12}$/.test(PV.id)) aiPreviewStart(PV.id);      // (#336)
 """)
 rep("""  Object.assign(window.__sim, { scenery: SCN, buildScenery, GRASS });   // (#376)
 """, """  Object.assign(window.__sim, { scenery: SCN, buildScenery, GRASS });   // (#376)
-  Object.assign(window.__sim, { endless: { start: endStart, leave: endLeave, restart: endRestart, END, dist: endDist, best: endBest } });   // (#380)
+  Object.assign(window.__sim, { endless: { start: endStart, leave: endLeave, restart: endRestart, END, dist: endDist, best: endBest, lim: endLim, bendAhead: endBendAhead, state: endState } });   // (#380)
 """)
 
 open(ep, 'w', encoding='utf-8').write(s)

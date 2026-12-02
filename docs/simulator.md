@@ -164,13 +164,13 @@ console.log(bestLap, sim.exam(network).time);
 
 `createSim({ car, endless: 'k3f9a' })` puts the car on a road that never ends instead of a course: one road from that seed (the same seed, the same road), bends of 25 to 260 m radius and straights through the countryside, paved, with no laps and no gates. It is built ahead of the car as it drives: the world stays 400 m square around the car, and moves with it 16 m at a time, so the car's `x`, `z` stay within about 20 m of 0, 0, and `state().endless.origin` is where the world's 0, 0 is on the road's own map. `sim.course()` is the stretch of road around the car (120 m behind, 450 ahead), and the networks' inputs read it as they read a course.
 
-`state().endless` is `{ road, distance, over, origin }`: `distance` the metres driven along the road since the start (or since the car was put back on it), `over` what ended the run (`wrecked`, `stuck`), else `null`.
+`state().endless` is `{ road, distance, over, origin, limit, speeding, bend }`: `distance` the metres driven along the road since the start (or since the car was put back on it), `over` what ended the run (`wrecked`, `stuck`), else `null`. The road has a normal road's speed limits, posted on signs (30, 50, 70, 90 or 110 km/h: what each bend allows at an easy 4 m/s² across, posted far enough before it to slow down at 3 m/s²): `limit` is the one here, `speeding` the seconds this run spent more than 5 km/h over it, and `bend` the next tight bend (radius under 80 m) within 300 m, `{ in, dir, radius }` (`in`: metres to it, 0 in it; `dir`: `left` or `right`), else `null`. Nothing holds the car to the limit: it is the test of a careful driver.
 
-`sim.endlessRun(network, { km = 10 })` is the test of a network on a road it has never seen: at the wheel from the road's start until it has gone `km` km, is wrecked, or makes no headway for 20 s. It returns `{ km, seconds, kmh, why, network }` (`why`: `km`, `wrecked` or `stuck`); the same network on the same road gives the same distance. (`sim.train` and `sim.exam` are a course's: they refuse on it.)
+`sim.endlessRun(network, { km = 10 })` is the test of a network on a road it has never seen: at the wheel from the road's start until it has gone `km` km, is wrecked, or makes no headway for 20 s. It returns `{ km, seconds, kmh, why, speeding, network }` (`why`: `km`, `wrecked` or `stuck`; `speeding`: seconds over the limit); the same network on the same road gives the same distance. (`sim.train` and `sim.exam` are a course's: they refuse on it.)
 
 ```js
 const sim = await createSim({ car: 'rs6', endless: 'k3f9a' });
-console.log(sim.endlessRun(net, { km: 20 }));   // { km: 20.001, seconds: 610.5, kmh: 117.9, why: 'km', ... }
+console.log(sim.endlessRun(net, { km: 20 }));   // { km: 20.001, seconds: 610.5, kmh: 117.9, why: 'km', speeding: 212.4, ... }
 ```
 
 In the game, the sim's rail has **Endless road** (in a race room, outside races): the same road from a seed, and the TNN lab's **Drive it** drives the lab's network on it.

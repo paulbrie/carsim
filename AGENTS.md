@@ -79,6 +79,9 @@ See README.md for the layout. Notes:
   Not in the autopilot's training (`aiTrain` refuses), nor the map editor; in a race room outside races only, silent (no `s`,
   `hit` or `repair` goes out), and `mpGrid` leaves it. `COURSE` is a stand-in (`COURSE.endless`, never saved): whatever
   rebuilds the world for a course goes through `regenerateWorld`, whose `endOff` puts the course back.
+  Its speed limits (`endLim`) and signs come from the road's bends alone (`END.bends`, `END.Rb`), a stretch at a time:
+  keep a point's limit independent of when it is asked for (a test compares two orders), and the module's `endless`
+  state and `endlessRun`'s `speeding` in step with docs/simulator.md.
 - Bridges' earthworks (`scripts/patches/bridges.py`, after even.py): a bridged crossing keeps its two branches'
   heights apart (`bridgedCrossing`): any profile code that brings crossing branches to one height must skip it.
   Two underpasses of the road less than `CUT_JOIN` (150 m) apart, nothing bridged between, share one cutting (#378): each

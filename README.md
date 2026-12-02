@@ -742,9 +742,37 @@ then networks trained on routes they have never seen, motorways with their bridg
     `sim.routeRun(network)` (from A until B; docs/simulator.md). region-gen.js is inside `carsim.mjs` (`__REGION_GEN`).
   - A network's feelers (`rays`) read the distance to the stretch, so at a junction they see the route's road only, and
     end at the edge of the road the car is on (a local road's 3.5 m, `aiHalfW`).
-- **Not yet**: the motorway, bridges, traffic, rooms on it (route records on the server come with them). No training on
+- **Not yet**: the motorway, bridges, rooms on it (route records on the server come with them). No training on
   it in the lab (as the endless road: **Drive it** drives the lab's network along the stretch: the route's way at each
   junction on a route, else the straightest).
+
+**Traffic on a region (#392).** The region's card (opened: a click on the distance) has **traffic − N cars +** (0 to 16; none
+to begin with, kept in this browser with the endless road's counts) and the endless road's **show over them** (speed, inputs)
+and contacts. The cars are the endless road's traffic (each a whole car with the physics, driven by its model's normal-driving
+network or the scripted driver; an accident stays where it happened, hazards on), on the region's roads
+(`scripts/patches/region-traffic.py`, `region-traffic-block.js`):
+
+- **Each has a route of its own** (`T.rt`: the road points it will drive, a metre apart, and the junctions on it), turning at
+  random at each junction (straight on twice as often as each turn; never into a dead end nor towards a town at the end of
+  one road), grown ahead as it goes. In the world its driver reads its **way** (`T.way`: the route 150 m behind it to 520 m
+  ahead, the corners at the junctions rounded, its lane on each road, 2.25 m right of a main road's middle and 1.75 of a
+  local one's (a one-way road's: its right lane), `laneE`, and the limits, the road's each way and the corners' at 3 m/s² across, `limK`).
+- **Around ours**: a third start in the world around it, the others out of sight (330 to 700 m away, outside the 400 m
+  world); out of the world a car drives on along its route by itself (the limits, the car ahead, the rules below) and comes
+  into the world when it reaches it; one more than 800 m away, or at the end of its route, starts again out of sight.
+- **The rules at junctions** (`rgtCtl`), drawn there for the driver too: **traffic lights** where three or four roads meet
+  in a town's square (those coming in from opposite sides, 120° or more apart, green together) and where two main roads
+  cross (each in turn green for 11 s, amber 3 s, then all red 2 s); a square of five roads or more has a **give-way** at
+  each (in when the square is free: lights there would keep a car waiting 100 s); a local road **gives way** (a triangle, a
+  dashed line) where it ends on a main road and has a **stop sign** (a solid line) where it crosses one; of two local roads
+  crossing, the one that crossed the other gives way; a ramp gives way where it joins a motorway or ends on a road (#391),
+  and at a real place's junctions (#395) the lesser roads give way to the greater; the rest have priority.
+  A car waits (`rgtHold`) at a red light (or an amber it can stop for at 3 m/s²), at a stop sign until it has stopped, and,
+  giving way or stopping, while a car with priority is in the junction or will be within 4.5 s (ours included); turning
+  left it lets the oncoming cars that go on through first. Waiting, it sees a car standing at its stop line (in the cars
+  `trafDecide` shows it), so a network brakes for it as for the car ahead, and so does the scripted driver.
+- The minimap has a dot for each (amber while it waits, red after an accident); `state()` in a region has `contacts` and
+  `traffic`: `{ cars, list: [{ car, road, distance, speed, net, waits, accident }] }` for those in the world.
 
 ## Normal driving and traffic (#383)
 

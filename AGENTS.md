@@ -43,9 +43,11 @@ See README.md for the layout. Notes:
   `region-block.js`, the roads `public/sim/region-gen.js`) `region.py`,
   routes in a region from A to B (#390: the region's map, F; the route driven, `REG.route`, its turns and records; the code is
   `route-block.js`, the planner `R.route` in region-gen.js) `routes.py`,
+  traffic on a region's roads (#392: each car's route, `T.rt`, and way, `T.way`; the rules at junctions, `rgtCtl`, `rgtHold`; the code
+  is `region-traffic-block.js`) `region-traffic.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, replay-world, look-back, region, routes, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, replay-world, look-back, region, routes, region-traffic, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes
@@ -122,6 +124,17 @@ See README.md for the layout. Notes:
   two orders and compares). A road's metre points (`fine`) are made when asked and dropped for the latest 400: never keep
   one and assume it is still the cached one. The tiles of roads (`edgesIn`) are the interface an importer of a real
   place (Cluj-Napoca, OpenStreetMap and an elevation map) will give the same edges and junctions through.
+- Traffic on a region (#392, `region-traffic.py` + `region-traffic-block.js`): a region's traffic car has a route (`T.rt.pts`,
+  `{ e, i, dir }` of the region's fine points; `T.g` its place along it in metres; `T.rt.jx` the junctions on it) and, in the
+  world, a way of its own (`T.way`, botPath's shape with `limK` and `laneE`, which `aiLimits` and `aiLane` read before the
+  endless road's): `trafDecide` takes `T.way` before the endless road's two ways. The traffic functions hand over to the
+  region's at their top (`trafReset`, `trafFrame`, `trafLate`, `trafFar`, `trafState`; `trafEnter`'s place): **a new traffic
+  function that reads the one road (`TRAF.pathF`, `trafAt`, `endLim(T.g)`) needs its region side too.** A way is in the
+  world's coordinates: it is built again at every `endShift` (`rgtShift`). What makes a car wait at a junction is a car
+  standing at its stop line in the cars it sees (`rgtHold`, in `rgtFrame`): a rule that holds a car back goes there, not in
+  its controls. Junctions are known by the region's node ids (`T…` a town's square, `X…` a crossing, `A…` a local road's
+  end, `D…` / `I…` #391's ramps, any other a real place's, #395, by the roads' classes): a new kind of junction needs its
+  rule in `rgtCtl`. Its names are `rgt…` / `RGT` (#390's routes have `rt…`).
 - The endless road (#380, `endless.py` + `endless-block.js`): while `END.on` the world's origin is `END.ox` / `END.oz` (a
   cell's ground is at x + END.ox, z + END.oz) and `endShift` moves everything by whole 16 m chunks: **anything new that keeps
   a position in the world between frames (a mesh, a particle, a remembered point) must be moved there too**, or it jumps 16 m.

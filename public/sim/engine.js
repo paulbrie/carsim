@@ -1732,6 +1732,7 @@ function setMuted(on = !muted) {
 addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.repeat) return;
+  if (e.code === 'Escape' && lookBack()) { e.preventDefault(); return; }   // (#387: the view turned with the mouse comes back)
   if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && !e.altKey) { setMuted(); startAudio(); return; }   // (everywhere: the editor and a replay too)
   if (e.code === 'KeyJ' && !e.ctrlKey && !e.metaKey && !e.altKey) { wgShow(); return; }   // (#381: the steering wheel's graph)
   if (e.code === 'KeyP' && e.shiftKey) { setPressure((car.pIdx + 1) % PRESSURES.length); flash(`Tires: ${PRESSURES[car.pIdx].psi} psi${car.pIdx === VEH.pIdx ? ' (its own)' : ''} · Shift+P changes it`, '#fff', 1.8); }
@@ -2029,13 +2030,15 @@ function nextCam() {
 }
 /* Look around: Shift+drag or right-drag in the chase or cockpit view. look.yaw / look.pitch offset the
    view (drag right: the view turns right, as with the orbit camera; drag down: from higher up / looking
-   down); released, it waits a moment and eases back. */
-const look = { yaw: 0, pitch: 0, drag: null, idle: 0 };
+   down); released, it stays turned until Escape eases it back (look.back, #387: lookBack). */
+const look = { yaw: 0, pitch: 0, drag: null, idle: 0, back: false, hint: '' };
+const lookHintEl = document.getElementById('lookHint');
 const lookable = () => !ed.on && (camMode === 0 || camMode === 1);
 const wrapPi = a => a - Math.round(a / TAU) * TAU;
 renderer.domElement.addEventListener('pointerdown', ev => {
   if (!lookable() || !(ev.button === 2 || (ev.button === 0 && ev.shiftKey))) return;
-  look.drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+  look.drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY }; look.back = false;
+  try { window.focus(); } catch (e) { }                     // (a right-drag doesn't focus the frame: Escape must reach it, #387)
   try { renderer.domElement.setPointerCapture(ev.pointerId); } catch (e) { }
   ev.preventDefault();
 });
@@ -2050,10 +2053,20 @@ renderer.domElement.addEventListener('pointerup', lookEnd);
 renderer.domElement.addEventListener('pointercancel', lookEnd);
 renderer.domElement.addEventListener('contextmenu', ev => { if (!ed.on) ev.preventDefault(); });   // right-drag looks; no menu
 function easeLook(dt) {
-  if (look.drag || (!look.yaw && !look.pitch)) return;
-  if ((look.idle += dt) < 0.7) return;                       // a moment to take it in, then back behind the car
-  const k = Math.exp(-4 * dt); look.yaw *= k; look.pitch *= k;
-  if (Math.abs(look.yaw) < 0.002 && Math.abs(look.pitch) < 0.002) look.yaw = look.pitch = 0;
+  if (look.drag || !look.back || (!look.yaw && !look.pitch)) return;   // it stays turned until Escape (#387)
+  const k = Math.exp(-7 * dt); look.yaw *= k; look.pitch *= k;
+  if (Math.abs(look.yaw) < 0.002 && Math.abs(look.pitch) < 0.002) { look.yaw = look.pitch = 0; look.back = false; }
+}
+// Escape: the view back behind the car (or ahead, in the driver's seat); false when it isn't turned, for Escape's other uses
+function lookBack() {
+  if (!lookable() || (!look.yaw && !look.pitch) || look.back) return false;
+  look.back = true; look.drag = null; return true;
+}
+// the hint while the view is turned (written only when it changes)
+function lookHint() {
+  const t = lookable() && (look.yaw || look.pitch) && !look.back ? (camMode === 1 ? '<b>Esc</b> · look ahead again' : '<b>Esc</b> · camera back behind the car') : '';
+  if (t === look.hint) return;
+  look.hint = t; lookHintEl.innerHTML = t; lookHintEl.style.display = t ? '' : 'none';
 }
 // where the chase camera sits: behind the car, swung round it by look.yaw and up or down by look.pitch
 function chaseSpot(out) {
@@ -2064,7 +2077,7 @@ function chaseSpot(out) {
   return out.set(car.pos.x + (ox * c + oz * sn) * h, car.pos.y + r * Math.sin(e), car.pos.z + (oz * c - ox * sn) * h);
 }
 function setCamMode(m) {
-  look.yaw = look.pitch = 0; look.drag = null;
+  look.yaw = look.pitch = 0; look.drag = null; look.back = false;
   camMode = m; orbit.enabled = m === 2; if (orbit.enabled) orbit.target.copy(car.pos);
   camera.fov = m === 4 || m === 5 ? 78 : m === 6 ? camera.fov : 62; camera.updateProjectionMatrix();
   const n = CAM_NAMES[m]; flash(typeof n === 'function' ? n(VEH) : n, '#fff', 1.2);
@@ -2105,6 +2118,7 @@ function tvCam(dt) {
   camera.fov = clamp(2 * Math.atan(9 / Math.max(tv.p.distanceTo(car.pos), 1)) * 180 / Math.PI, 14, 70); camera.updateProjectionMatrix();
 }
 function updateCamera(dt) {
+  lookHint();
   if (VEH.steerNode) { const k = clamp(car.steer / (VEH.steerLock || 0.6) * 3.2, -2.5, 2.5) * (MODELS[VEH.key].steerSign || 1); VEH.steerNode.o.quaternion.copy(VEH.steerNode.q0).multiply(qw.setFromAxisAngle(v2.set(0, 1, 0), k)); }   // steering wheel: 120 degrees each way
   const inside = camMode === 1 && !!VEH.cam.driver;                 // sitting in a detailed model: clear the tinted windows
   if (VEH.winGlass && VEH.glassIn !== inside) { VEH.glassIn = inside; for (const m of VEH.winGlass) m.opacity = inside ? 0.1 : 0.9; }
@@ -5822,7 +5836,7 @@ MP.watch = MP.on && MPQ.get('watch') === '1';
 if (MP.watch) {
   document.body.classList.add('watch');
   document.head.insertAdjacentHTML('beforeend', '<style>body.watch #uiRail,body.watch #aiPanel{display:none!important}</style>');
-  const pass = e => e.ctrlKey || e.metaKey || e.altKey || e.code === 'KeyC' || e.code === 'KeyM';
+  const pass = e => e.ctrlKey || e.metaKey || e.altKey || e.code === 'KeyC' || e.code === 'KeyM' || e.code === 'Escape';
   addEventListener('keydown', e => { if (!pass(e)) e.stopImmediatePropagation(); }, true);
   addEventListener('keyup', e => { if (!pass(e)) e.stopImmediatePropagation(); }, true);
 }
@@ -7484,7 +7498,7 @@ if (MP.on) {
   addEventListener('keydown', e => { if (e.code === 'Enter' && !e.repeat && !car.wrecked && !ed.on && !mpTyping(e.target)) { e.stopImmediatePropagation(); e.preventDefault(); keysUp(); mpPost({ t: 'chatKey' }); } }, true);
   addEventListener('blur', keysUp);
   const help = document.getElementById('help');
-  help.innerHTML = '<b>W/↑</b> throttle &nbsp; <b>S/↓</b> brake / reverse &nbsp; <b>A D/← →</b> steer &nbsp; <b>Space</b> handbrake &nbsp; <b>R</b> back to last gate<br><b>C</b> camera &nbsp; <b>Shift/right-drag</b> look around &nbsp; <b>P</b> pause &nbsp; <b>Shift+P</b> tire pressure &nbsp; <b>4</b> 2WD/4WD (AWD cars: front/rear split) &nbsp; <b>U</b> car setup (drive, tires) &nbsp; <b>X</b> driver aids &nbsp; <b>Y</b> replay (not in a race) &nbsp; <b>I</b> TNN lab (not in a race) &nbsp; <b>M</b> mute &nbsp; <b>Enter</b> chat &nbsp; <b>H</b> hide this';
+  help.innerHTML = '<b>W/↑</b> throttle &nbsp; <b>S/↓</b> brake / reverse &nbsp; <b>A D/← →</b> steer &nbsp; <b>Space</b> handbrake &nbsp; <b>R</b> back to last gate<br><b>C</b> camera &nbsp; <b>Shift/right-drag</b> look around (<b>Esc</b> back) &nbsp; <b>P</b> pause &nbsp; <b>Shift+P</b> tire pressure &nbsp; <b>4</b> 2WD/4WD (AWD cars: front/rear split) &nbsp; <b>U</b> car setup (drive, tires) &nbsp; <b>X</b> driver aids &nbsp; <b>Y</b> replay (not in a race) &nbsp; <b>I</b> TNN lab (not in a race) &nbsp; <b>M</b> mute &nbsp; <b>Enter</b> chat &nbsp; <b>H</b> hide this';
   addEventListener('message', e => { if (e.origin === location.origin && e.source === parent) mpMessage(e.data); });
 }
 if (MP.edit) {

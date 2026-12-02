@@ -37,9 +37,11 @@ See README.md for the layout. Notes:
   the look-ahead marks drawn smoothly (#382: `aiLookPt`; what the network reads is unchanged) `look-marks.py`,
   normal driving and the endless road's traffic (#383: the lab's driving: normal, `aiLane`, `aiLimits`, the input `lead`; the cars, `TRAF`; the code is `traffic-block.js`) `traffic.py`,
   a replay in the world it was driven in (#384: the endless road's world follows the replay's car, `endAround`; the tape of one world, `rpWorld`) `replay-world.py`,
+  the view turned with the mouse staying turned until Escape (#387: `lookBack`, the hint `#lookHint`; Escape is the view's
+  before a replay's) `look-back.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, replay-world, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, replay-world, look-back, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes

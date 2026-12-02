@@ -358,8 +358,9 @@ aside and comes back after it; opened over a drawer, it has the sim close it (`{
 ## Grounds
 
 There are two grounds, Earth and Road (#373 took Sand away: a course, room, link or saved setting that still says sand
-is on earth, `scripts/patches/nosand.py`; sand is left as a surface the course editor can paint in patches, and the
-dunes' landscape is no longer built). Each has its landscape (`scripts/patches/grounds.py`). **Earth**: a firm-earth countryside: broad rolling hills (about 15% at the steepest, no slip
+is on earth, `scripts/patches/nosand.py`, and the dunes' landscape is no longer built; since #375 the course editor's
+Paint sand brush is commented out too, for now, by the same patch: sand is left in the patches courses had painted
+before). Each has its landscape (`scripts/patches/grounds.py`). **Earth**: a firm-earth countryside: broad rolling hills (about 15% at the steepest, no slip
 faces), patched with dry grass that stops at the course's verges and wears off where wheels pack the
 ground; a cooler haze than the desert's dust. **Road**: tarmac through the same countryside, with earth
 verges. The tarmac is 12 m wide: two 4.5 m lanes between

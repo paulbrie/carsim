@@ -115,7 +115,7 @@ export default async function Tech() {
       </Section>
 
       <Section id="grounds" eyebrow="The grounds" title="Three kinds of ground, one model."
-        lead="Earth and asphalt, the grounds a course is on, and sand, which the course editor can paint on one in patches, are the same equations with different numbers. Packed figures are for ground cars have already driven on: it gets stiffer and grips better.">
+        lead="Earth and asphalt, the grounds a course is on, and sand, still in patches some courses had painted on them, are the same equations with different numbers. Packed figures are for ground cars have already driven on: it gets stiffer and grips better.">
         <GroundTable grounds={S.grounds} />
         <p className="mt-3 max-w-3xl text-sm text-muted-foreground">
           Stiffness: how much pressure it takes to sink a tire one metre into it (Bekker’s k). Friction: tan φ, the ground’s internal friction. Slip at peak:

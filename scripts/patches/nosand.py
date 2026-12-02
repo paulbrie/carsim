@@ -1,6 +1,7 @@
-# No sand ground (#373): the ground is Earth or Road. Sand stays a surface (the course editor's Paint sand brush), not a
+# No sand ground (#373): the ground is Earth or Road. Sand stays a surface (painted on a course in patches), not a
 # ground to pick: the start menu has Earth and Road, G switches between the two, and any course, room, link or saved
-# setting that still says sand (older maps, networks saved on it, this browser's last choice) is on earth.
+# setting that still says sand (older maps, networks saved on it, this browser's last choice) is on earth. Since #375 the
+# course editor's Paint sand brush is commented out too (the patches courses already have stay).
 # Applies to public/sim/engine.js and index.html after the other patches (last in the chain):
 #   python3 scripts/patches/nosand.py <dir with engine.js and index.html>
 import sys, os
@@ -70,4 +71,7 @@ def hrep(a, b):
     h = h.replace(a, b)
 hrep('<button data-s="sand" style="background:#c8963f">Sand<small>soft, deep ruts, roost</small></button>', '')
 hrep('<b>G</b> sand / earth', '<b>G</b> earth / road')
+# (#375) nor a surface to paint, for now: the editor's Paint sand brush is commented out (a course's sand patches, painted
+# before, stay; the brush comes back by taking the comment away)
+hrep('<button data-tool="sand">Paint sand</button>', '<!-- <button data-tool="sand">Paint sand</button> (#375: no sand for now) -->')
 open(hp, 'w', encoding='utf-8').write(h)

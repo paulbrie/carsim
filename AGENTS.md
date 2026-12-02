@@ -63,7 +63,8 @@ See README.md for the layout. Notes:
   heights apart (`bridgedCrossing`): any profile code that brings crossing branches to one height must skip it.
 - Grounds (#308, `grounds.py`): the world's hills come from the ground: `COUNTRY` (earth or road) builds them with
   `countryHeight` (sand built dunes with `duneHeight`: since #373 there is no sand ground, `nosand.py`, and `COUNTRY` is
-  always true; sand is only a surface the editor paints, `M` = 1. Don't offer it as a ground again anywhere: the lists
+  always true; sand is only a surface, `M` = 1, in patches painted before #375, whose Paint sand brush is commented out
+  in `index.html` by `nosand.py` for now. Don't offer it as a ground again anywhere: the lists
   are `GROUNDS` in `lib/race/shared.mjs` and in `lib/sim-module/api.template.js`); the road is always on earth (`COURSE.base` is 'earth' whenever
   `COURSE.road`). `setSurface` rebuilds the world when the landscape or the road changes and says so (true):
   don't rebuild again after it. Anything as wide as the road uses `ROAD_HALF` (6 m), not a number.

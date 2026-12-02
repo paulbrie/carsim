@@ -123,7 +123,7 @@ The lap clock starts as the car crosses the start line (gate 0), and a lap count
 ### The course and the ground
 
 - `sim.course()` gives `{ key, ground, length, halfWidth, spacing, line, gates, waypoints }`. `line` is the centre line about every metre: `{ x, z, heading, curvature, pace }` (`pace`: the speed in m/s the lab's pace notes give that point). `gates[0]` is the start line.
-- `sim.heightAt(x, z)` is the ground's height, `sim.groundAt(x, z)` its kind (`earth`, `packed earth`, `asphalt`, or `sand` where the course editor painted it...). The world is 400 m square, centred on 0, 0.
+- `sim.heightAt(x, z)` is the ground's height, `sim.groundAt(x, z)` its kind (`earth`, `packed earth`, `asphalt`, or `sand` where a course has patches of it painted...). The world is 400 m square, centred on 0, 0.
 
 ### The car's setup
 

@@ -728,7 +728,11 @@ built world are driven (it is 400 m square); the others go on along the road by 
 their speed, 2 s apart) until they come into it, and one that falls far behind, or an oncoming one that has passed, comes
 again out of sight ahead. A car wrecked, upside down or off the road for 3 s, or standing for 20 s, goes the same way. They
 touch ours and each other through `ccSolve` and dent as the bots do; the opened card counts this run's contacts, and the
-minimap has them as dots (white the same way, yellow oncoming). The same road gives the same traffic (`endRng` of the seed).
+minimap has them as dots (white the same way, yellow oncoming). **Show over them** (#385, the same card: speed, inputs) puts a label over each
+car in the world within 140 m: its model, its way and who drives it; its speed against the limit there (red over it by more than
+5 km/h); and what it sees at its decisions, its network's inputs as the lab shows them and its outputs (in two columns past 8;
+the scripted driver's: the car ahead, its speed, the speed it aims at), every figure in a field as wide as its widest (`trafLabels`,
+from `T.seen`, kept by `trafDecide`). Kept in this browser with the counts (`carsim.traffic`). The same road gives the same traffic (`endRng` of the seed).
 In code: `createSim({ endless, traffic: { same, oncoming, nets } })`, `state().endless.traffic`, `endlessRun`'s `contacts`.
 With all 16 the physics costs about half a millisecond more a frame.
 

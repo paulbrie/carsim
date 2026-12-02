@@ -6515,7 +6515,7 @@ function endHud() {
 }
 if (!AI_WK) timerEl.addEventListener('click', e => {
   const b = e.target.closest('[data-end]'); if (!b || !END.on) return;
-  b.blur(); if (b.dataset.end === 'new') endStart(endNewSeed()); else if (/^[to][+-]$/.test(b.dataset.end)) trafSet(b.dataset.end); else restartRun();
+  b.blur(); if (b.dataset.end === 'new') endStart(endNewSeed()); else if (/^(?:[to][+-]|s[si])$/.test(b.dataset.end)) trafSet(b.dataset.end); else restartRun();
 });
 // the menu's card for it, after the tracks
 function endCard(grid) {
@@ -9963,8 +9963,9 @@ const TRAF_PAINT = [0xeeeeee, 0x18191b, 0xa9afb6, 0x5a6068, 0x1d3f7a, 0x7d1d1d, 
 const TRAF_AI = ['inputs', 'h', 'hb', 'kp', 'ks', 'nb', 'nIn', 'nOut', 'np', 'names', 'shows'];
 const TRAF_CFG = ['pace', 'lookTime', 'bearing', 'style', 'racingLine', 'lineW', 'onRoad'];
 const TRAF_CACHE = ['lineFor', 'lineKey', 'line', 'paceFor', 'paceKey', 'paceV', 'limFor', 'limV', 'roadFor', 'road', 'fieldPt', 'field', 's0path', 's0'];
-const TRAF = { same: 3, onc: 3, list: [], act: [], pool: new Map(), rnd: Math.random, pathF: null, pathR: null, me: null, brains: new Map(), lcV: null };
-{ const t = trkGet('carsim.traffic'); if (t) { TRAF.same = clamp(t.same | 0, 0, TRAF_MAX); TRAF.onc = clamp(t.onc | 0, 0, TRAF_MAX); } }
+const TRAF = { same: 3, onc: 3, list: [], act: [], pool: new Map(), rnd: Math.random, pathF: null, pathR: null, me: null, brains: new Map(), lcV: null, show: { speed: false, inputs: false }, labEl: null };
+{ const t = trkGet('carsim.traffic'); if (t) { TRAF.same = clamp(t.same | 0, 0, TRAF_MAX); TRAF.onc = clamp(t.onc | 0, 0, TRAF_MAX); TRAF.show.speed = !!t.speed; TRAF.show.inputs = !!t.inputs; } }
+const trafKeep = () => trkSet('carsim.traffic', { same: TRAF.same, onc: TRAF.onc, speed: TRAF.show.speed, inputs: TRAF.show.inputs });
 // a whole car kept aside, the shape aiRvSwap swaps in (the rival's)
 function aiCarState(key, paint) {
   const V = makeRoadVehicle(key); V.mpPaint = paint;                 // (its paint kept when its model loads)
@@ -10065,6 +10066,7 @@ function trafTake(key, dir) {
 }
 function trafDrop(T) {
   if (T.act) trafLeave(T);
+  if (T.labEl) T.labEl.style.display = 'none';
   T.V.vis.visible = false;
   let L = TRAF.pool.get(T.key); if (!L) TRAF.pool.set(T.key, L = []); L.push(T);
 }
@@ -10079,7 +10081,7 @@ function trafAt(s) {
 // may a car be in the world at the road's point g: within its built part (margin m more inside), on the ways' stretch
 // (with room for the look ahead), and not where the oncoming way ends (the road's start)
 function trafInZone(g, dir, m = 0) {
-  if (!TRAF.pathF || g < (dir > 0 ? 5 : -40) || g < TRAF.pathF.a + 110 || g > TRAF.pathF.b - 110) return false;
+  if (!TRAF.pathF || g < (dir > 0 ? 5 : 0) || g < TRAF.pathF.a + 110 || g > TRAF.pathF.b - 110) return false;
   endGrow(Math.ceil(g) + 2); const p = trafAt(g), e = TRAF_EDGE - m;
   return Math.abs(p.x) < e && Math.abs(p.z) < e;
 }
@@ -10098,9 +10100,10 @@ function trafReset() {
 }
 // the counts changed on the card (t+, t-, o+, o-): one more, or one fewer, of that way (the others stay where they are)
 function trafSet(code) {
+  if (code[0] === 's') { const k = code === 'ss' ? 'speed' : 'inputs'; TRAF.show[k] = !TRAF.show[k]; trafKeep(); return; }   // (#385: over each car, its speed, what it sees)
   const k = code[0] === 't' ? 'same' : 'onc', dir = k === 'same' ? 1 : -1;
   TRAF[k] = clamp(TRAF[k] + (code[1] === '+' ? 1 : -1), 0, TRAF_MAX);
-  trkSet('carsim.traffic', { same: TRAF.same, onc: TRAF.onc });
+  trafKeep();
   if (!END.on) return;
   const mine = TRAF.list.filter(T => T.dir === dir);
   if (mine.length > TRAF[k]) { const T = mine.reduce((a, b) => Math.abs(a.g - END.sCar) > Math.abs(b.g - END.sCar) ? a : b); TRAF.list.splice(TRAF.list.indexOf(T), 1); trafDrop(T); }
@@ -10158,7 +10161,10 @@ function trafDecide(T, snaps) {
   const sb = b || TRAF.script;                                         // (the scripted driver: normal driving's lane and limits too)
   aiRvSwap(T); AI_PATH = path; trafSwapCache(path.cache); trafSwapBrain(sb); TRAF.me = snaps; AI.other = null;
   let c;
-  try { c = b ? aiAct(b.w, T.st, AI_DT, false) : trafScript(T); car.rivalCtl = { throttle: c.throttle, brake: c.brake, steer: c.steer, handbrake: !!c.handbrake }; }
+  try {
+    c = b ? aiAct(b.w, T.st, AI_DT, false) : trafScript(T); car.rivalCtl = { throttle: c.throttle, brake: c.brake, steer: c.steer, handbrake: !!c.handbrake };
+    if (b) T.seen = { x: Array.from(aiX.subarray(0, AI.nIn)), names: AI.names, shows: AI.shows, out: [c.steer, c.throttle - c.brake] };   // (#385: what it saw, what it did)
+  }
   finally {
     TRAF.me = null; trafSwapBrain(sb); trafSwapCache(path.cache); AI_PATH = null; aiRvSwap(T);
     aiX.set(kx); aiY.set(ky); aiHid.set(kh); AI.applied[0] = ka[0]; AI.applied[1] = ka[1]; AI.lastCtl = kl; AI.viewW = kw; AI.nAct = kn; AI.look = kk; AI.rayEnds = kr; aiLk.set(kL); aiLd.set(kD); AI.other = ko; AI.hbHeld = kb; AI.leadSeen = ks;
@@ -10177,6 +10183,7 @@ function trafScript(T) {
   for (let k = 4; k < 150 && bi + k < n; k += 4) vt = Math.min(vt, Math.sqrt((lim[bi + k] * T.cr) ** 2 + 2 * 2.5 * k * Pt.ds));
   const f = aiLeadFind(bi); if (f) vt = Math.min(vt, Math.max(0, f.v + (f.gap - 6 - 2 * Math.max(v, 0)) * 0.35));
   const dv = vt - v;
+  T.seen = { script: true, lead: f ? { gap: f.gap, v: f.v } : null, v, lim: lim[bi], vt };   // (#385: what it went by)
   return { throttle: dv > 0 ? clamp(dv * 0.35, 0, 1) : 0, brake: dv < -0.5 ? clamp(-dv * 0.25, 0, 1) : 0, steer, handbrake: false };
 }
 // ---- each frame (simulate): the cars out of the world move on, those that come into it are placed; the decisions every
@@ -10260,7 +10267,59 @@ function trafSync() {
     if (T.V.vis.visible !== show) T.V.vis.visible = show;
     if (show) { aiRvSwap(T); try { syncVisual(); } finally { aiRvSwap(T); } }
   }
-  aiLcDraw();
+  aiLcDraw(); trafLabels();
+}
+// (#385) over each car in the world within 140 m, as the card's "show" says: its model and who drives it, its speed against the
+// limit there, and what it sees: its network's inputs as the lab shows them and its outputs (the scripted driver's: the car
+// ahead, the speed it aims at). A label each, kept and moved (only its text changing when it changes); every figure in a
+// field as wide as its widest so far (#368: the label keeps its size, only the digits move)
+const trafV3 = new THREE.Vector3();
+function trafLabels() {
+  if (AI_WK) return;
+  const on = END.on && !rp.on && !ed.on && (TRAF.show.speed || TRAF.show.inputs);
+  if (!TRAF.labEl) {
+    if (!on) return;
+    TRAF.labEl = document.createElement('div'); TRAF.labEl.id = 'trafLabs';
+    TRAF.labEl.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:hidden';
+    document.head.insertAdjacentHTML('beforeend', `<style>#trafLabs .trLab{position:absolute;left:0;top:0;font:500 10.5px/14px ui-monospace,SFMono-Regular,Menlo,monospace;color:#e8eef2;
+      background:rgba(12,14,18,.74);border-left:2px solid #9aa4ad;border-radius:3px;padding:1px 6px 2px 5px;white-space:pre;will-change:transform}
+      #trafLabs .trLab.net{border-left-color:#58d6e6}#trafLabs .trLab i{font-style:normal;color:#9aa4ad}#trafLabs .trLab b{font-weight:600}#trafLabs .trLab .ov{color:#ff8a7a}</style>`);
+    document.body.prepend(TRAF.labEl);                                // (over the drive, under the cards: first of the positioned)
+  }
+  if ((TRAF.labEl.style.display !== 'none') !== on) TRAF.labEl.style.display = on ? '' : 'none';
+  if (!on) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  for (const T of TRAF.list) {
+    let show = T.act && camera.position.distanceToSquared(T.c.pos) < 140 * 140;
+    if (show) { trafV3.copy(T.c.pos); trafV3.y += 1.9; trafV3.project(camera); show = trafV3.z < 1 && Math.abs(trafV3.x) < 1.1 && Math.abs(trafV3.y) < 1.1; }
+    let el = T.labEl;
+    if (!show) { if (el && el.style.display !== 'none') el.style.display = 'none'; continue; }
+    if (!el || el.parentNode !== TRAF.labEl) { el = T.labEl = document.createElement('div'); el.className = 'trLab'; TRAF.labEl.appendChild(el); }
+    const html = trafLabText(T);
+    if (el._h !== html) { el._h = html; el.innerHTML = html; el.classList.toggle('net', !!(T.seen && !T.seen.script)); }
+    if (el.style.display === 'none') el.style.display = '';
+    el.style.transform = `translate(${Math.round(r.left + (trafV3.x + 1) / 2 * r.width)}px, ${Math.round(r.top + (1 - trafV3.y) / 2 * r.height)}px) translate(-50%, -100%)`;
+  }
+}
+function trafLabText(T) {
+  const S = T.seen, W = T.labW ||= {}, fit = (k, t) => { t = String(t); W[k] = Math.max(W[k] || 0, t.length); return t.padStart(W[k]); };
+  const kmh = Math.round(T.v * 3.6), lim = endLim(Math.max(0, Math.round(T.g))), net = S && !S.script;
+  const rows = [`<b>${mpEsc(T.name)}</b> <i>${T.dir > 0 ? '→ same way' : '← oncoming'} · ${net ? 'network' : 'scripted'}</i>`];
+  if (TRAF.show.speed) rows.push(`<span${kmh > lim + 5 ? ' class="ov"' : ''}>${fit('v', kmh)} km/h</span> <i>limit</i> ${fit('l', lim)}`);
+  if (TRAF.show.inputs && S) {
+    if (net) {                                                          // (its inputs, then its outputs; in two columns past 8)
+      const items = S.x.map((x, j) => [S.names[j], (S.shows[j] || (v => v.toFixed(2)))(x)]);
+      items.push(['steer', AI_OUTS[0].fmt(S.out[0])], ['pedal', AI_OUTS[1].fmt(S.out[1])]);
+      const N = Math.max(...items.map(q => q[0].length)), two = items.length > 8, h = two ? Math.ceil(items.length / 2) : items.length;
+      W.xv = Math.max(W.xv || 0, ...items.map(q => q[1].length));
+      const cell = q => `<i>${mpEsc(q[0].padEnd(N))}</i> ${q[1].padStart(W.xv)}`;
+      for (let k = 0; k < h; k++) rows.push(cell(items[k]) + (two && items[k + h] ? '   ' + cell(items[k + h]) : ''));
+    } else {
+      rows.push(`<i>car ahead </i> ${fit('g', S.lead ? Math.round(S.lead.gap) + ' m' : '—')}`, `<i>its speed </i> ${fit('gv', S.lead ? Math.round(S.lead.v * 3.6) + ' km/h' : '—')}`,
+        `<i>aims at   </i> ${fit('t', Math.round(S.vt * 3.6) + ' km/h')}`);
+    }
+  }
+  return rows.join('\n');
 }
 // their wheels' smoke and dust (wheelFx), as ours
 function trafFx(dt) { for (const T of TRAF.act) if (camera.position.distanceToSquared(T.c.pos) < FX_FAR2) emitFromWheels(dt, T.c); }
@@ -10277,9 +10336,10 @@ function aiLcDraw() {
 // ---- the road's card: the counts, who drives them, the touches; the minimap's dots ----
 function trafRow() {
   const nets = Object.keys(VEHICLE_LIST).filter(k => ROAD_CARS[k] && trafBrainOf(k)), b = (c, t) => `<button type="button" data-end="${c}" style="padding:0 7px">${t}</button>`;
-  const hits = END.run?.hits || 0;
+  const hits = END.run?.hits || 0, s = (c, t, on) => `<button type="button" data-end="${c}" title="${c === 'ss' ? 'Each car\'s speed, and the limit there' : 'What each car sees: its network\'s inputs and outputs as the lab shows them (a scripted one: the car ahead, the speed it aims at)'}" style="padding:0 7px${on ? ';background:#58d6e6;color:#0b1014' : ''}">${t}</button>`;
   return `<div class="row" style="font-size:12px;margin-top:4px;align-items:center"><span>traffic</span><span style="white-space:pre">${b('t-', '−')} ${String(TRAF.same).padStart(1)} ahead ${b('t+', '+')}  ${b('o-', '−')} ${TRAF.onc} oncoming ${b('o+', '+')}</span></div>`
     + `<div style="font-size:11px;opacity:.8;max-width:260px">${!TRAF.same && !TRAF.onc ? 'no traffic' : nets.length ? `driven by their own networks: ${nets.map(k => mpEsc(ROAD_CARS[k].short || ROAD_CARS[k].name)).join(', ')}` : 'no car has a normal-driving network yet: a simple driver drives them (the lab: driving normal, then Use for traffic)'}</div>`
+    + `<div class="row" style="font-size:12px;align-items:center"><span>show over them</span><span>${s('ss', 'speed', TRAF.show.speed)} ${s('si', 'inputs', TRAF.show.inputs)}</span></div>`
     + `<div class="row" style="font-size:12px${hits ? ';color:#ffb27a' : ''}"><span style="white-space:pre">contacts ${String(hits).padStart(3)}</span></div>`;
 }
 function trafMap(c) {

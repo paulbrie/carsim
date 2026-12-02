@@ -86,10 +86,10 @@ Any saved network can be read, weights and all: `GET {{SITE}}/api/networks/<id>`
 { "inputs": ["speed", "line6", "line15", "line30", "offset", "yaw", "pace"], "h": 8, "handbrake": false, "w": [0.12, -0.8, "..."] }
 ```
 
-- `inputs`: what it is shown, 60 times a second. The ids and what each means are in the table "What a network sees" of `{{SITE}}/developers.md` (`sim.inputs` lists them too). Some ids are several numbers (`edges` is 2, `rays` is 5).
+- `inputs`: what it is shown, 60 times a second. The ids and what each means are in the table "What a network sees" of `{{SITE}}/developers.md` (`sim.inputs` lists them too). Some ids are several numbers (`edges` is 2, `rays` is 5, `sides30` is 2).
 - `h`: the hidden layer's units: 0 (none), 2, 4, 6, 8, 12, 16, 24, 32, 48 or 64.
 - The outputs are `steer` (+ is left), `pedal` (+ is the throttle, − the brake) and, with `"handbrake": true`, the handbrake (on above 0). Each goes through tanh.
-- `w`: the weights, at most 2000, in this order. Without a hidden layer: `W` (one row of inputs per output), then one bias per output. With one: `W1` (one row of inputs per hidden unit), `b1` (one per unit), `W2` (one row of outputs per hidden unit), `b2` (one per output); the hidden units go through tanh too. That is `inputs × h + h + h × outputs + outputs` numbers.
+- `w`: the weights, at most 4000, in this order. Without a hidden layer: `W` (one row of inputs per output), then one bias per output. With one: `W1` (one row of inputs per hidden unit), `b1` (one per unit), `W2` (one row of outputs per hidden unit), `b2` (one per output); the hidden units go through tanh too. That is `inputs × h + h + h × outputs + outputs` numbers.
 - Optional: `"keyPedals": true` and `"keySteering": true` make an output all or nothing, as a keyboard would (beyond a third either way); `"noBrake": true` leaves the brake out.
 
 Small is the sport here: the leaderboard shows how many weights each network has.

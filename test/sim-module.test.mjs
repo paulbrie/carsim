@@ -35,6 +35,10 @@ test('carsim.mjs: a sim starts in Node, on nothing of the page\'s, and says what
   assert.deepEqual(sim.cars.map(c => c.key), VEHICLES.map(v => v.key));   // the race list's, in its order (#377: the cars with a 3D model)
   assert.ok(sim.cars.every(c => c.key && c.name && c.about));
   assert.ok(sim.inputs.find(i => i.id === 'rays').names.length === 5);
+  // the pages' names for a network's inputs (lib/tnn.ts) know every input the sim has, with as many values each
+  const tnn = fs.readFileSync(new URL('../lib/tnn.ts', import.meta.url), 'utf8').match(/export const INPUT_NAMES: Record<string, string\[\]> = (\{[\s\S]*?\n\});/)[1];
+  const NAMES = Function(`return ${tnn}`)();
+  for (const i of sim.inputs) assert.equal(NAMES[i.id]?.length, i.names.length, `lib/tnn.ts INPUT_NAMES: ${i.id}`);
   const s = sim.state();
   assert.equal(s.time, 0); assert.equal(s.lap.number, 0); assert.equal(s.lap.started, false);
   assert.ok(Math.abs(s.car.speed) < 0.2, 'standing'); assert.ok(s.wheels.every(w => w.contact && w.ground === 'asphalt'), 'on its wheels, on the road');
@@ -74,6 +78,39 @@ test('carsim.mjs: the controls do what the documentation says; the same drive tw
   assert.ok(Math.abs(sim.time - 10) < 1e-6);
 });
 const wrap = a => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+
+test('carsim.mjs: the road ahead as inputs (#379): its sides, its tilt and the climb to it, at the distances of the line', async () => {
+  const ids = sim.inputs.map(i => i.id), D = [6, 15, 30, 50, 100];
+  for (const m of D) for (const r of ['sides', 'bank', 'climb']) assert.ok(ids.includes(r + m), r + m);
+  assert.deepEqual(ids.slice(ids.indexOf('line100') + 1, ids.indexOf('offset')), ['sides', 'bank', 'climb'].flatMap(r => D.map(m => r + m)));   // (after the line's: older networks' inputs keep their order)
+  assert.equal(sim.observe(sim.inputs.map(i => i.id)).values.length, 49);
+  // an oval, flat but for a hill it climbs along one straight and a slope across the other: the car set down on each
+  const wp = Array.from({ length: 12 }, (_, i) => [+(90 * Math.cos(i / 12 * 2 * Math.PI)).toFixed(1), +(60 * Math.sin(i / 12 * 2 * Math.PI)).toFixed(1)]);
+  const b = await M.createSim({ car: 'rs6', ground: 'road', course: { wp, bank: 8, level: 0 } });
+  try {
+    const c = b.course(), n = c.line.length, S = b.raw;
+    const look = i => { const p = c.line[i]; S.resetCar(p.x, p.z, p.heading); b.step({ brake: 1 }, 60); const o = b.observe(['tilt', 'sides6', 'sides30', 'bank6', 'bank30', 'climb6', 'climb30', 'climb100']); return Object.fromEntries(o.names.map((nm, k) => [nm, o.values[k]])); };
+    // the gentlest part of the line: both sides as far to either side, the left one's bearing the negative (as the line's, + is to the right)
+    let st = 0; for (let i = 0; i < n; i++) if (Math.abs(c.line[i].curvature) < Math.abs(c.line[st].curvature)) st = i;
+    const a = look(st);
+    assert.ok(a['side 6 m L'] < -1 && a['side 6 m R'] > 1 && Math.abs(a['side 6 m L'] + a['side 6 m R']) < 0.25, JSON.stringify(a));
+    assert.ok(Math.abs(a['side 30 m L']) < Math.abs(a['side 6 m L']) && a['side 30 m L'] < a['side 30 m R']);   // further off: nearer straight ahead
+    // around the lap: the climb is the ground's own slope to there, and where the road leans steadily the car leans as much
+    let seen = 0, leaning = 0;
+    for (let i = 0; i < n; i += Math.round(n / 16)) {
+      const v = look(i), p = c.line[i], q = c.line[(i + 30) % n], want = Math.atan2(b.heightAt(q.x, q.z) - b.heightAt(p.x, p.z), 30) * 18 / Math.PI;
+      assert.ok(Math.abs(v['climb 30 m'] - want) < 0.08, `climb 30 m at ${i}: ${v['climb 30 m']} for ${want}`);
+      for (const k in v) assert.ok(Number.isFinite(v[k]) && Math.abs(v[k]) <= 2.01, `${k} ${v[k]}`);
+      if (Math.abs(v['tilt 6 m']) > 0.5 && Math.abs(v['tilt 6 m'] - v['tilt 30 m']) < 0.1) { leaning++; assert.ok(Math.abs(v.roll * 3 - v['tilt 6 m']) < 0.2, `at ${i} the car leans ${v.roll * 30}°, the road ${v['tilt 6 m'] * 10}°`); }
+      seen++;
+    }
+    assert.ok(seen >= 16 && leaning >= 2, `${leaning} banked places`);
+    // the same place again: the road's own figures to the digit (its heights are read once, the ground as built)
+    const again = look(st);
+    for (const k of ['tilt 6 m', 'tilt 30 m', 'climb 6 m', 'climb 30 m', 'climb 100 m']) assert.equal(again[k], a[k], k);
+    assert.ok(Math.abs(again['side 6 m L'] - a['side 6 m L']) < 0.05);
+  } finally { b.dispose(); }
+});
 
 test('carsim.mjs: the documentation\'s first drive laps the course', async () => {
   const md = fs.readFileSync(new URL('../docs/simulator.md', import.meta.url), 'utf8');

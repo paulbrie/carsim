@@ -32,9 +32,10 @@ See README.md for the layout. Notes:
   no sand ground (#373: Earth and Road alone; a course or room that says sand is on earth) `nosand.py`, the scenery (trees, pines, bushes, rocks; the course editor's SCENERY, #376) `scenery.py`,
   only the cars with a 3D model (#377: no buggy, GR Supra, 760i or Cayenne S; the sim starts on the first listed car) `nobuggy.py`,
   the steering wheel's graph (#381: `WG`, recorded in `simulate` by `wgRecord`, drawn by `wgFrame` from `updateLapHud`; J) `wheel.py`,
+  the road ahead as network inputs (#379: its sides, its tilt, the climb to it, at the line's five distances) `road-ahead.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes
@@ -140,6 +141,14 @@ See README.md for the layout. Notes:
   by `courseKey()` (and `carsim.track`); the browser's own course waits in `carsim.course.mine`. Its keys are not
   `sandbuggy.*` (the autopilot's workers boot with a copy of those). `/api/tracks` is public: send nothing more there
   than the sim needs (no `updatedBy`).
+- The network's inputs (`AI_INPUTS`): a saved network's weights are in the order of its inputs there, so **a new input goes
+  in without changing the order of those before it** (#379 put the road's `sides<d>`, `bank<d>` and `climb<d>` after the
+  line's), and `aiX` must hold them all at once (64; 49 now). A new input also goes in `INPUT_NAMES` / `INPUT_HINTS`
+  (`lib/tnn.ts`, the pages' drawings: a test compares the ids and counts), in the table of `docs/simulator.md`, in `AI_ABOUT`
+  (or `AI_ROW` for a row of several distances), and, if it is a place or a direction, in `seeFrame`. The server's limits
+  (`AUTOPILOT_LIMITS`: 40 ids, 4,000 weights) must fit every input into the biggest hidden layer. The road's heights for
+  inputs come from `aiRoad()` (the ground as built, `B`, and the decks: the same in every try and on every core), never
+  from `H` or `heightAt` (worn by the try under way).
 - A saved network carries its configuration (#351, `net-save.py`): a new lab setting that shapes a training goes in
   `AI_CFG` (saved with it by `aiNetConfig`; unless it is this machine's own: `AI_CFG_LOCAL`) and must be read in
   `aiConfigRead` with its limits, or loading a network won't put it back. Its history is `AI.past` / `AI.pastHist` (lined

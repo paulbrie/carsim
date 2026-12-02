@@ -6922,6 +6922,12 @@ const AI_LOOK_MIN = [3, 6, 12, 20, 40];
 const AI_AHEAD_T = 0.5, AI_AHEAD_MIN = 5;                                // the pace note ahead: so far ahead
 const AI_LOOK = [6, 15, 30, 50, 100], AI_LOOK_IDS = ['line6', 'line15', 'line30', 'line50', 'line100'], AI_RAYS = [60, 30, 0, -30, -60], AI_RAY_MAX = 40;
 const aiDeg = v => Math.round(Math.asin(clamp(v / AI_CFG.bearing, -1, 1)) * 180 / Math.PI) + '°';
+// (#379) the road ahead at those distances: its two sides, its tilt, the climb to it. An input each (sides6, bank30,
+// climb100…: AI_ROAD_IN says which kind and which distance), a row of the lab's list each kind (`row`)
+const AI_ROAD = ['sides', 'bank', 'climb'], AI_ROAD_IN = {};
+for (const r of AI_ROAD) AI_LOOK.forEach((m, k) => { AI_ROAD_IN[r + m] = [r, k]; });
+const aiSlope = v => (v > 0 ? '+' : '') + (v * 10).toFixed(1) + '°';
+const aiLk = new Int32Array(AI_LOOK.length), aiLd = new Float32Array(AI_LOOK.length);   // where the last look went: the line's point, how far
 // the inputs to choose from (Inputs & outputs, in the panel): each gives one number or a few, roughly -1..1, shown in real units
 const AI_INPUTS = [
   { id: 'speed', names: ['speed'], tip: 'its forward speed', show: v => Math.round(v * 72) + ' km/h' },
@@ -6930,6 +6936,9 @@ const AI_INPUTS = [
   { id: 'line30', names: ['line 30 m'], tip: 'where the racing line is 30 m ahead', show: aiDeg },
   { id: 'line50', names: ['line 50 m'], tip: 'where the racing line is 50 m ahead: a bend still a few seconds off', show: aiDeg },
   { id: 'line100', names: ['line 100 m'], tip: 'where the racing line is 100 m ahead: the shape of what is coming, from far off', show: aiDeg },
+  ...AI_LOOK.map(m => ({ id: 'sides' + m, row: 'sides', names: [`side ${m} m L`, `side ${m} m R`], tip: `where the road's left and right sides are ${m} m ahead (the sine of each one's bearing, as the line's)`, show: aiDeg })),
+  ...AI_LOOK.map(m => ({ id: 'bank' + m, row: 'bank', names: [`tilt ${m} m`], tip: `how much the road leans to the side ${m} m ahead, in degrees (+ its left side the higher, − its right)`, show: aiSlope })),
+  ...AI_LOOK.map(m => ({ id: 'climb' + m, row: 'climb', names: [`climb ${m} m`], tip: `the slope from the road under the car to the road ${m} m ahead, in degrees (+ uphill, − downhill)`, show: aiSlope })),
   { id: 'offset', names: ['offset'], tip: 'how far it is to the side of the racing line (+ left)', show: v => (v * 5).toFixed(1) + ' m' },
   { id: 'yaw', names: ['yaw rate'], tip: 'how fast it is turning', show: v => Math.round(v * 115) + '°/s' },
   { id: 'pace', names: ['pace note'], tip: "the speed the line can be taken at here (from its bends and the ground's grip) less its own", show: v => (v > 0 ? '+' : '') + Math.round(v * 36) + ' km/h' },
@@ -6960,7 +6969,7 @@ const aiShape = (inputs, hb, h) => {
 };
 const AI = { gens: 0, genEnd: 0, stopAfter: 30, sinceBest: 0, dry: 0, h: 0, np: 0, inputs: AI_DEFAULT_INPUTS, hb: false, kp: false, ks: false, nb: false, applied: [0, 0], nIn: 7, nOut: 2, names: [], shows: [], look: [], rayEnds: [], viewW: null, nAct: 0, nSim: 0, rateT: 0, rate: '', open: false, training: false, drive: false, key: '', w: null, m: null, v: null, k: 0, gen: 0, best: null, bestFit: -1, bestLap: null,
   hist: [], cands: null, eps: null, fits: null, ci: 0, ep: null, ctl: null, snapH: null, snapC: null, acc: 0, dst: null, el: null };
-const aiX = new Float32Array(32), aiY = new Float32Array(3), aiHid = new Float32Array(AI_SIZES[AI_SIZES.length - 1]);
+const aiX = new Float32Array(64), aiY = new Float32Array(3), aiHid = new Float32Array(AI_SIZES[AI_SIZES.length - 1]);
 // what the network takes in and gives out (kept in this browser; each set is a training of its own)
 function aiConfig(inputs, hb) {
   inputs = AI_INPUTS.map(d => d.id).filter(id => inputs.includes(id));
@@ -7214,6 +7223,7 @@ function aiObserve(st, dt = AI_DT) {
   for (let k = 0; k < AI_LOOK.length; k++) {
     const ahead = AI_CFG.lookTime ? Math.max(AI_LOOK_MIN[k], Math.abs(v) * AI_LOOK_T[k]) : AI_LOOK[k];   // metres; by time: as far as it goes in so long
     const m = (bi + Math.round(ahead / Pt.ds)) % n, a = AI.look[k] = RL ? { x: RL.x[m], z: RL.z[m] } : P[m], dx = a.x - car.pos.x, dz = a.z - car.pos.z;
+    aiLk[k] = m; aiLd[k] = ahead;
     brg.push((cx * dz - cz * dx) / (Math.hypot(dx, dz) || 1) * AI_CFG.bearing);   // the sine of its bearing: no jump from +180° to -180° in a hairpin
   }
   let j = 0;
@@ -7254,6 +7264,18 @@ function aiObserve(st, dt = AI_DT) {
     case 'tilt': {                                                     // the body's +x (left) and +z (nose) axes: how high they point
       const r = Math.asin(clamp(2 * (q.x * q.y + q.w * q.z), -1, 1)), pt = Math.asin(clamp(2 * (q.y * q.z - q.w * q.x), -1, 1));
       aiX[j++] = r * 6 / Math.PI; aiX[j++] = pt * 6 / Math.PI; break;
+    }
+    default: {                                                         // (#379) the road ahead: its sides, its tilt, the climb to it
+      const r = AI_ROAD_IN[id]; if (!r) break;
+      const k = r[1], m = aiLk[k];
+      if (r[0] === 'sides') {                                          // the centre line's point there, the road's half width to either side
+        const W = aiHalfW(), ox = P[m].tz * W, oz = -P[m].tx * W;
+        let dx = P[m].x + ox - car.pos.x, dz = P[m].z + oz - car.pos.z;
+        aiX[j++] = (cx * dz - cz * dx) / (Math.hypot(dx, dz) || 1) * AI_CFG.bearing;
+        dx = P[m].x - ox - car.pos.x; dz = P[m].z - oz - car.pos.z;
+        aiX[j++] = (cx * dz - cz * dx) / (Math.hypot(dx, dz) || 1) * AI_CFG.bearing;
+      } else if (r[0] === 'bank') aiX[j++] = aiRoad().bank[m];
+      else { const Rd = aiRoad(); aiX[j++] = Math.atan2(Rd.y[m] - Rd.y[bi], Math.max(1, aiLd[k])) * 18 / Math.PI; }
     }
   }
 }
@@ -7448,7 +7470,36 @@ function aiStep() {
 // The ground as the world was built (the heights are B's, the editor's strokes in both; how packed it is, C, is kept
 // here): tries and exams start on it, not on whatever the driving before them wore into it (ruts, loosened sand, a
 // lap's worth of an exam at 31.48 s ran 31.68 after a few laps of Drive it)
-function aiFreshGround() { AI.freshC = C.slice(); aiGT.all = true; }
+function aiFreshGround() { AI.freshC = C.slice(); aiGT.all = true; AI.roadFor = null; }
+// (#379) the road as built, at each of the line's points (botPath, a metre apart): y, its height on the centre line, and
+// bank, how much it leans there in degrees / 10 (+ the left side the higher), from the heights a few metres either side.
+// From B, the ground before any wheel wore it, and a bridge's deck where the course goes over one (not under): the same
+// for every try, on every core. Read once per course (a new one is a new botPath; the ground built again clears it)
+function aiRoad() {
+  const Pt = botPath();
+  if (AI.roadFor === Pt) return AI.road;
+  const P = Pt.P, n = Pt.n, y = new Float32Array(n), bank = new Float32Array(n), w = Math.max(1, Math.min(aiHalfW(), ROAD_HALF) - 2);
+  const Bat = (x, z) => { const fx = clamp((x + HALF) / CELL, 0, N - 1e-4), fz = clamp((z + HALF) / CELL, 0, N - 1e-4), i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, k = j * V + i;
+    return (B[k] * (1 - tx) + B[k + 1] * tx) * (1 - tz) + (B[k + V] * (1 - tx) + B[k + V + 1] * tx) * tz; };
+  const decks = (TRACK.bridges || []).map(b => ({ b, D: BRIDGES.find(D => Math.hypot(D.cx - b.x, D.cz - b.z) < 2) })).filter(q => q.D);
+  const lap = u => Math.abs(u - Math.round(u));                       // how far apart along the course, as a share of the lap
+  const at = (x, z, u) => {
+    let h = Bat(x, z);
+    for (const { b, D } of decks) {
+      if (b.uUnder != null && lap(u - b.uOver) >= lap(u - b.uUnder)) continue;   // (the branch that goes under it: on the ground)
+      const dx = x - D.cx, dz = z - D.cz;
+      if (Math.abs(dx * D.tx + dz * D.tz) <= D.halfL && Math.abs(dz * D.tx - dx * D.tz) <= D.halfW) h = Math.max(h, D.top);
+    }
+    return h;
+  };
+  for (let i = 0; i < n; i++) {
+    const p = P[i], u = i / n;
+    y[i] = at(p.x, p.z, u);
+    bank[i] = Math.atan((at(p.x + p.tz * w, p.z - p.tx * w, u) - at(p.x - p.tz * w, p.z + p.tx * w, u)) / (2 * w)) * 18 / Math.PI;
+  }
+  AI.roadFor = Pt;
+  return AI.road = { y, bank };
+}
 // the ground put back as built (or as it was when training began, AI.snapH/snapC) for a try or an exam: only the 16 m
 // chunks driving changed since the last time (markDirty notes them in aiGT), not both 10 MB grids, a sixth of a
 // training's time; all of it when anything else may have changed the ground (aiGT.all: a new ground, training
@@ -7931,9 +7982,13 @@ const aiMarks = AI_LOOK.map((_, k) => {
 const aiRayLines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(AI_RAYS.length * 6), 3)),
   new THREE.LineBasicMaterial({ color: 0x5fe0ff, transparent: true, opacity: 0.8, depthTest: false }));
 aiRayLines.renderOrder = 20; aiRayLines.visible = false; aiRayLines.frustumCulled = false; scene.add(aiRayLines);
+const aiRoadBars = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(AI_LOOK.length * 18), 3)),
+  new THREE.LineBasicMaterial({ color: 0x5fe0ff, transparent: true, opacity: 0.8, depthTest: false }));
+aiRoadBars.renderOrder = 20; aiRoadBars.visible = false; aiRoadBars.frustumCulled = false; scene.add(aiRoadBars);
+const aiLooksAtRoad = k => AI_ROAD.some(r => AI.inputs.includes(r + AI_LOOK[k]));
 let aiVizT = 0;
 // ---------- what it sees, on the track (#360): watching a duel, each input drawn where it is, with its value ----------
-const SEE = { on: true, el: null, labs: new Map(), boxes: [], wd: [], wn: [], names: null, card: null, t: 0, k: 1 }, SEE_RIB = 160, SEE_SEG = 96;
+const SEE = { on: true, el: null, labs: new Map(), boxes: [], wd: [], wn: [], names: null, card: null, t: 0, k: 1 }, SEE_RIB = 160, SEE_SEG = 160;
 const SEE_POS = 0xff8a3d, SEE_NEG = 0x4aa8ff, SEE_LINE = 0x5fe0ff, SEE_INK = 0xe8eef2;
 const seeRib = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: SEE_LINE, transparent: true, opacity: 0.45, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
 { const ix = []; for (let i = 0; i < SEE_RIB - 1; i++) ix.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
@@ -8061,7 +8116,7 @@ function seeFrame() {
     } }
   // how far it looks: the farthest point it uses (the ribbon goes a little beyond)
   let far = 0;
-  for (let k = 0; k < AI_LOOK.length; k++) if (has(AI_LOOK_IDS[k])) far = Math.max(far, AI_CFG.lookTime ? Math.max(AI_LOOK_MIN[k], Math.abs(v) * AI_LOOK_T[k]) : AI_LOOK[k]);
+  for (let k = 0; k < AI_LOOK.length; k++) if (has(AI_LOOK_IDS[k]) || aiLooksAtRoad(k)) far = Math.max(far, AI_CFG.lookTime ? Math.max(AI_LOOK_MIN[k], Math.abs(v) * AI_LOOK_T[k]) : AI_LOOK[k]);
   const dAhead = Math.max(AI_AHEAD_MIN, Math.abs(v) * AI_AHEAD_T);
   if (has('ahead')) far = Math.max(far, dAhead);
   far = Math.max(far, 25) + 8;
@@ -8080,6 +8135,21 @@ function seeFrame() {
     const py = gy(p.x, p.z) + 0.6; m.position.set(p.x, py, p.z);
     seg(X, cy, Z, p.x, py, p.z, sgn(val(AI_LOOK_IDS[k])));
     seeLab(AI_LOOK_IDS[k], p.x, py + 0.5, p.z, txt(AI_LOOK_IDS[k]), sgn(val(AI_LOOK_IDS[k])));
+  }
+  // (#379) the road ahead: a line to each of its sides, a bar across it (as it leans), its tilt and the climb to it over its middle
+  for (let k = 0; k < AI_LOOK.length; k++) {
+    if (!aiLooksAtRoad(k)) continue;
+    const m = AI_LOOK[k], pm = P[aiLk[k]], W = aiHalfW(), ids = AI_ROAD.map(r => r + m);
+    const xl = pm.x + pm.tz * W, zl = pm.z - pm.tx * W, xr = pm.x - pm.tz * W, zr = pm.z + pm.tx * W, yl = gy(xl, zl) + 0.3, yr = gy(xr, zr) + 0.3;
+    if (has(ids[0])) {
+      const cl = sgn(val(ids[0], 0)), cr = sgn(val(ids[0], 1));
+      seg(X, cy, Z, xl, yl, zl, cl); seeLab('sideL' + k, xl, yl + 0.3, zl, txt(ids[0], 0), cl);
+      seg(X, cy, Z, xr, yr, zr, cr); seeLab('sideR' + k, xr, yr + 0.3, zr, txt(ids[0], 1), cr);
+    }
+    if (has(ids[1]) || has(ids[2])) {
+      seg(xl, yl, zl, xr, yr, zr, SEE_LINE);
+      seeLab('road' + k, pm.x, gy(pm.x, pm.z) + 1.4, pm.z, [ids[1], ids[2]].filter(has).map(id => txt(id)).join('<br>'), SEE_LINE);
+    }
   }
   // its offset: across to the line
   if (has('offset')) {
@@ -8118,7 +8188,7 @@ function seeFrame() {
   }
   // the feelers: to where each leaves the course
   if (has('rays')) AI.rayEnds.forEach(([x, z], k) => { const y = gy(x, z) + 0.6; seg(X, cy, Z, x, y, z, SEE_LINE); seeLab('ray' + k, x, y + 0.3, z, txt('rays', k), SEE_LINE); });
-  aiRayLines.visible = false;
+  aiRayLines.visible = false; aiRoadBars.visible = false;
   seeSegs.geometry.setDrawRange(0, 2 * ns); pa.needsUpdate = ca.needsUpdate = true; seeSegs.visible = ns > 0;
   for (const e of SEE.labs.values()) { if (!e.used && e.live) { e.el.style.display = 'none'; e.live = false; } e.used = false; }
 }
@@ -8290,6 +8360,16 @@ function aiViz(dt) {
     AI.rayEnds.forEach(([x, z], k) => { a.setXYZ(2 * k, car.pos.x, car.pos.y + 0.6, car.pos.z); a.setXYZ(2 * k + 1, x, surfaceAt(x, z, car.pos.y + 5) + 0.6, z); });
     a.needsUpdate = true;
   }
+  { const a = aiRoadBars.geometry.attributes.position; let nb = 0;
+    if (live && AI.open && !rp.on && AI.look[0]) for (let k = 0; k < AI_LOOK.length; k++) {
+      const pm = aiLooksAtRoad(k) ? botPath().P[aiLk[k]] : null; if (!pm) continue;
+      const W = aiHalfW(), xl = pm.x + pm.tz * W, zl = pm.z - pm.tx * W, xr = pm.x - pm.tz * W, zr = pm.z + pm.tx * W;
+      const yl = surfaceAt(xl, zl, car.pos.y + 5) + 0.4, yr = surfaceAt(xr, zr, car.pos.y + 5) + 0.4;
+      a.setXYZ(nb++, xl, yl, zl); a.setXYZ(nb++, xr, yr, zr);          // across the road, as it leans; a post at each side
+      a.setXYZ(nb++, xl, yl, zl); a.setXYZ(nb++, xl, yl + 1.2, zl); a.setXYZ(nb++, xr, yr, zr); a.setXYZ(nb++, xr, yr + 1.2, zr);
+    }
+    aiRoadBars.visible = nb > 0;
+    if (nb) { aiRoadBars.geometry.setDrawRange(0, nb); a.needsUpdate = true; } }
   seeFrame();                                                          // (#360: watching a duel, what it sees on the track)
   if (!AI.open || (aiVizT += dt) < 0.1) return; aiVizT = 0;
   const netLive = live && (!AI.training || !AI.par || AI_CFG.speed === 1);   // (the network: on several cores, only watching at 1x)
@@ -8316,7 +8396,11 @@ const AI_ABOUT = {
   g: 'The g it pulls, forward and sideways: how hard it accelerates, brakes and corners.',
   rival: 'Where the rival car is: ahead, behind, to the side, and how fast we close on it.',
   tilt: 'How far it leans and pitches: about to roll over?',
+  sides: 'Where the road’s two sides are at each distance: the room it has and the shape of the bend, whatever line it follows.',
+  bank: 'How much the road leans to the side there: a banked bend holds more speed, one that leans the wrong way less.',
+  climb: 'The slope from here to there: up a hill it stops sooner, down one it runs on, and over a crest the car goes light.',
 };
+const AI_ROW = { sides: 'road’s sides', bank: 'road’s tilt', climb: 'climb' };
 const AI_OUTS = [
   { name: 'steer', about: 'Turns the wheel: + left, − right, ±1 full lock.', fmt: v => Math.abs(v) < 0.05 ? 'straight' : (v > 0 ? '◀ left ' : 'right ▶ ') + Math.round(Math.abs(v) * 100) + '%' },
   { name: 'pedal', about: 'One pedal for both feet: + the gas, − the brake (with no brake, below 0 is off).', fmt: v => v > 0 ? 'gas ' + Math.round(v * 100) + '%' : v < 0 && !AI.nb ? 'brake ' + Math.round(-v * 100) + '%' : 'off' },
@@ -8430,7 +8514,7 @@ function aiIoLive(live) {
   if (!AI.big) return;
   const x = live ? aiX : null, vals = {};
   for (let i = 0; i < AI.nIn; i++) { const id = AI.groups[i]?.id; if (id) (vals[id] = vals[id] || []).push(x ? AI.shows[i](x[i]) : ''); }
-  AI.el.querySelectorAll('#aiIns .v').forEach(s => { const v = vals[s.dataset.v]; s.textContent = v && x ? v.join(' · ') : v ? 'on' : ''; });
+  AI.el.querySelectorAll('#aiIns .v').forEach(s => { const v = vals[s.dataset.v]; s.textContent = v && x ? v.join(' · ') : v && !s.closest('.chips') ? 'on' : ''; });
   AI.el.querySelectorAll('#aiOuts .orow').forEach((r, k) => {
     const has = k < AI.nOut, keyed = k < 2 && (k ? AI.kp : AI.ks), v = !x || !has ? 0 : keyed || (k === 1 && AI.nb) ? AI.applied[k] : aiY[k];
     r.classList.toggle('off', !has);
@@ -8795,6 +8879,15 @@ document.head.insertAdjacentHTML('beforeend', `<style>
   #aiPanel.big label{font-size:13px;flex-wrap:wrap;margin:6px 0}
   #aiPanel.big .hint{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;flex-basis:100%;font-size:11.5px;line-height:1.35;opacity:.58;margin-top:-2px}
   #aiPanel.big label:has(input[type=checkbox]) .hint{padding-left:22px} #aiPanel.big label:hover .hint{-webkit-line-clamp:unset;opacity:.75}
+  #aiPanel .iog{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:12px;margin:3px 0}
+  #aiPanel .iog i{font-style:normal;font-weight:400;opacity:.6} #aiPanel .iog .chips{display:flex;flex-wrap:wrap;align-items:center;gap:2px 7px}
+  #aiPanel .iog .chips label{margin:0;gap:3px} #aiPanel .iog .chips b{font-weight:400}
+  #aiPanel.big .iog{font-size:13px;margin:6px 0} #aiPanel.big .iog .nm{flex-basis:100%} #aiPanel.big .iog .chips>i{display:none}
+  #aiPanel.big .iog .nm i::after{content:' 6, 15, 30, 50 and 100 m ahead'}
+  #aiPanel.big .iog .chips{flex-basis:100%;display:grid;grid-template-columns:repeat(5,1fr);align-items:start}
+  #aiPanel.big .iog .chips label{flex-wrap:wrap;margin:0;font-size:13px}
+  #aiPanel.big .iog .chips .v{flex-basis:100%;margin:0;max-width:none;text-align:left;font-size:11px;min-height:14px;overflow:visible}
+  #aiPanel.big .iog .hint{padding-left:0}
   #aiPanel.big .io .nm{font-weight:600} #aiPanel.big .io .v{display:block;margin-left:auto;font-size:12px;opacity:.8;font-variant-numeric:tabular-nums;max-width:55%;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #aiPanel.big #aiOuts{display:block}
   #aiPanel.big .orow{display:grid;grid-template-columns:76px 1fr 92px;align-items:center;gap:4px 10px;margin:6px 0}
@@ -8887,7 +8980,7 @@ AI.el.querySelector('#aiDrive').addEventListener('click', e => { e.currentTarget
 AI.el.querySelector('#aiRace').addEventListener('click', e => { e.currentTarget.blur(); aiDrive(!(AI.drive && AI.race), true); });
 // inputs, outputs and penalties (typing in the panel isn't driving: its keys stop here)
 AI.el.addEventListener('keydown', e => { if (e.target.matches('input')) e.stopPropagation(); });
-AI.el.querySelector('#aiIns').innerHTML = AI_INPUTS.map(d => `<label class="io" title="${d.tip}"><input type="checkbox" data-in="${d.id}"> <span class="nm">${d.names.length > 2 ? `${d.id === 'rays' ? 'edge rays' : d.id} (${d.names.length})` : d.names.join(', ')}</span><span class="v" data-v="${d.id}"></span><span class="hint">${AI_ABOUT[d.id] || ''}</span></label>`).join('');
+AI.el.querySelector('#aiIns').innerHTML = AI_INPUTS.map(d => d.row ? (d.id !== d.row + AI_LOOK[0] ? '' : `<div class="io iog"><span class="nm">${AI_ROW[d.row]} <i>at</i></span><span class="chips">${AI_LOOK.map(m => `<label><input type="checkbox" data-in="${d.row + m}" title="${AI_INPUTS.find(q => q.id === d.row + m).tip}"><b title="${AI_INPUTS.find(q => q.id === d.row + m).tip}">${m}</b><span class="v" data-v="${d.row + m}"></span></label>`).join('')}<i>m ahead</i></span><span class="hint">${AI_ABOUT[d.row]}</span></div>`) : `<label class="io" title="${d.tip}"><input type="checkbox" data-in="${d.id}"> <span class="nm">${d.names.length > 2 ? `${d.id === 'rays' ? 'edge rays' : d.id} (${d.names.length})` : d.names.join(', ')}</span><span class="v" data-v="${d.id}"></span><span class="hint">${AI_ABOUT[d.id] || ''}</span></label>`).join('');
 // the full-screen view shows what each setting does (its tip), under it
 AI.el.querySelectorAll('#aiCfg label[title]').forEach(l => { if (!l.querySelector('.hint')) l.insertAdjacentHTML('beforeend', `<span class="hint">${l.title}</span>`); });
 AI.el.querySelector('#aiLapsBox').addEventListener('toggle', e => { if (e.target.open) aiLapsShow(true); });

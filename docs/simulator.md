@@ -107,6 +107,9 @@ The lap clock starts as the car crosses the start line (gate 0), and a lap count
 | --- | --- | --- |
 | `speed` | 1 | forward speed, m/s ÷ 20 |
 | `line6`, `line15`, `line30`, `line50`, `line100` | 1 each | where the racing line is that far ahead: the sine of its bearing, **+ to the right** |
+| `sides6`, `sides15`, `sides30`, `sides50`, `sides100` | 2 each | where the road's left and right sides are that far ahead (along its centre line, half its width to either side): the sine of each one's bearing, scaled and signed as the line's |
+| `bank6`, `bank15`, `bank30`, `bank50`, `bank100` | 1 each | how much the road leans to the side that far ahead, degrees ÷ 10, + its left side the higher (the sign of the car's own roll) |
+| `climb6`, `climb15`, `climb30`, `climb50`, `climb100` | 1 each | the slope from the road under the car to the road that far ahead, degrees ÷ 10, + uphill |
 | `offset` | 1 | metres to the side of the racing line ÷ 5, + left |
 | `yaw` | 1 | yaw rate, rad/s ÷ 2 |
 | `pace` | 1 | the speed the line can be taken at here, less the car's own, m/s ÷ 10 |
@@ -119,6 +122,8 @@ The lap clock starts as the car crosses the start line (gate 0), and a lap count
 | `g` | 2 | acceleration in g, forward and sideways |
 | `tilt` | 2 | roll and pitch |
 | `rival` | 4 | another car, in the lab's races (0 here) |
+
+The road's heights (`bank…`, `climb…`) are the road's as built, a bridge's deck where the course goes over one: the ruts a car leaves in earth don't move them. "That far ahead" is along the course from where the car is, as for the line.
 
 ### The course and the ground
 

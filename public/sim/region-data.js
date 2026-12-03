@@ -10,7 +10,7 @@
 //   node, the importer's), eased in over at most 200 m (120 on a local road); a bridge goes straight from end to end.
 // - Limits: the importer's (maxspeed, else 50 in a place, 90 out of one...), lower in a tight bend each way (the
 //   invented region's rule, the endless road's).
-import { curve } from './region-gen.js';
+import { curve, addRoutes } from './region-gen.js';
 
 const TILE = 1000, SMOOTH = 80, ALAT = 4, DEC = 3, JOIN = 120, LIMS = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130];
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -164,6 +164,17 @@ export function createPlace(D, terr) {
     if (best) st = { e: best.e, i: best.i, dir: 1, town: big };
   }
   R.start = st;
+  // routes from A to B (#390's planner: points are '<road>@<m>'; a place is no point of its own, its roads end at OSM nodes)
+  addRoutes(R);
+  const roadNear = t => { for (let r = 150; r <= 2400; r *= 2) { const q = R.nearest(t.x, t.z, r); if (q && q.e.cls !== 'motorway' && q.e.cls !== 'ramp') return { e: q.e.id, s: Math.round(q.i * fine(q.e).ds) }; } return null; };
+  /** A route between two places from dice r() (0..1), from d0 to d1 m apart as the crow flies, each from its nearest road. */
+  R.randomRoute = (r, d0 = 3000, d1 = 12000) => {
+    const T = R.towns; if (T.length < 2) return null;
+    const a = T[Math.floor(r() * T.length)], c = T.filter(t => t !== a && Math.hypot(t.x - a.x, t.z - a.z) >= d0 && Math.hypot(t.x - a.x, t.z - a.z) <= d1);
+    const b = c.length ? c[Math.floor(r() * c.length)] : T.filter(t => t !== a).sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0];
+    const A = roadNear(a), B = roadNear(b);
+    return A && B ? R.route(A, B) : null;
+  };
   return R;
 }
 

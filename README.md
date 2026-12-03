@@ -872,8 +872,10 @@ the same region in the sim (`END.reg`), its roads and ground from files instead 
   (and motorway carriageways, roundabouts) are not offered the wrong way at a junction. A bridge goes straight from end
   to end over the ground (the ground is filled under it for now: bridges come with #391). The card shows the road's
   number and name (`DN1 · Piața Unirii`) and the attribution; the map's places are OSM's cities, towns and villages.
-- **Not yet**: routes on it (the planner is region-gen.js's, to be attached to any
-  region's R), its motorway's bridges (#391), `createSim({ region: '@cluj' })` in the simulator module. The traffic of
+- **Routes** (F, as in an invented region: #390's planner, `addRoutes(R)` from region-gen.js): a point is a road's
+  `o<n>@<m>` (a place is no point of its own: its roads end at OSM nodes), so a random route runs between two places'
+  nearest roads (`R.randomRoute`, region-data.js's own). One-way roads are only planned their way.
+- **Not yet**: its motorway's bridges (#391), `createSim({ region: '@cluj' })` in the simulator module. The traffic of
   #392 reads the same R and takes `N` junctions as give-way by class, but it was not tried on Cluj yet.
 
 ## Normal driving and traffic (#383)

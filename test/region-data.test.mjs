@@ -58,3 +58,16 @@ test('the limits: each road\'s own or lower, 50 in the city, lower in a tight be
   const q = R.nearest(R.start.e.ctrl[0][0] + 2, R.start.e.ctrl[0][1], 20);
   assert.ok(q && q.d < 3);
 });
+
+test('routes on it (#390\'s planner): from the city\'s middle to Florești by the roads, not the wrong way down a one-way road', () => {
+  const A = { e: R.start.e.id, s: 40 }, f = place('Florești'), q = R.nearest(f.x, f.z, 400), B = { e: q.e.id, s: Math.round(q.i * R.fine(q.e).ds) };
+  const rt = R.route(A, B);
+  assert.ok(rt && rt.legs.length > 3, 'a route');
+  const crow = Math.hypot(f.x - R.pointAt(A).x, f.z - R.pointAt(A).z);
+  assert.ok(rt.L > crow && rt.L < crow * 2, `${Math.round(rt.L)} m for ${Math.round(crow)} as the crow flies`);
+  for (const l of rt.legs) if (R.edge(l.e.id ?? l.e).oneway) assert.equal(l.dir, 1);
+  assert.equal(R.parsePoint(R.pointKey(B)).e, B.e);
+  assert.ok(R.routeTurns(rt).length >= 2);
+  let k = 7; const dice = () => (k = (k * 16807) % 2147483647) / 2147483647;
+  assert.ok(R.randomRoute(dice));
+});

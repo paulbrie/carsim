@@ -363,8 +363,10 @@ test('carsim.mjs: the endless road\'s traffic (#383): cars both ways in their la
     assert.deepEqual(c.raw.traffic.TRAF.list.map(t => t.key), ['x5m', 'x5m'], 'the models with a network of their own');
     c.step({ handbrake: true }, 120);
     assert.ok(c.state().endless.traffic.cars.every(t => t.net), JSON.stringify(c.state().endless.traffic));
-    // (#385) what each saw at its last decision, for the labels over them: its network's inputs by name, its outputs
-    for (const t of c.raw.traffic.TRAF.act) assert.ok(t.seen && !t.seen.script && t.seen.x.length === t.seen.names.length && t.seen.names.includes('car ahead') && t.seen.out.length === 2);
+    // (#385) what each saw at its last decision, for the labels over them: its network's inputs by name, its outputs. Not one
+    // that had an accident (#386: it decides no more, trafCrash clears it): the network is one generation from random
+    // weights, and in about two runs in five a car of it crashed within these 120 steps
+    for (const t of c.raw.traffic.TRAF.act) if (!t.crash) assert.ok(t.seen && !t.seen.script && t.seen.x.length === t.seen.names.length && t.seen.names.includes('car ahead') && t.seen.out.length === 2);
   } finally { c.dispose(); }
 });
 

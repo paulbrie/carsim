@@ -799,6 +799,28 @@ then networks trained on routes they have never seen, motorways with their bridg
   itself (as the endless road: **Drive it** drives the lab's network along the stretch: the route's way at each junction
   on a route, else the straightest); the trainer above is the module's.
 
+**The distant view and towns (#394).** In a region the world is still the endless road's 400 m square with everything in
+it, but the view goes on past it (`scripts/patches/region-view.py`, `region-view-block.js`):
+
+- **The far ground**: a coarse terrain 6.4 km on a side around the car (a point every 32 m: the region's broad hills, or a
+  real place's elevation map), drawn only outside the world's square, built again once the car is 600 m from its middle.
+  Brought down to the big roads (flat across them, eased back into the hills over 36 m), with those roads on it (main
+  roads, the motorway and its ramps: at their own heights within 1.1 km, further at the hills under them averaged over
+  ±80 m), and the woods as far trees (where the scenery's own noise grows woods, out to 1.8 km). A skirt hangs from the
+  world's edge so no gap shows between the two.
+- **Fog**: three times further from where it starts and eight times further to where it ends than the weather's own (clear:
+  210 m to 2.2 km; light rain 105 m to 1.4 km); the camera's reach with it. Off a region, the weather's again.
+- **Towns**: houses along the streets inside a town's radius (an invented region's main roads; in a real place every
+  street but the motorway's and the ramps'), each side of the road every 15 m, set back from it, kept off the other roads,
+  the junctions and each other, fewer further out; and around an invented town's square a ring facing it. One to three
+  floors in a village, up to four in a big town's middle, up to five in a city's; white and cream walls with windows,
+  terracotta or slate roofs. Each from its road, its place and its side alone (built 400 m tiles at a time, the nearest
+  first, out to 2 km, so a town is the same whatever way it is reached), drawn from afar. They are solid: in the world
+  each is a row of circles among the trees' and rocks' ("Hit a house"), in the simulator module too, and no tree grows
+  on one.
+- **Not yet**: streets of their own around a town's square (drivable roads in region-gen.js, which routes, traffic and the
+  motorway all walk), a roundabout instead of the square.
+
 **Traffic on a region (#392).** The region's card (opened: a click on the distance) has **traffic − N cars +** (0 to 16; none
 to begin with, kept in this browser with the endless road's counts) and the endless road's **show over them** (speed, inputs)
 and contacts. The cars are the endless road's traffic (each a whole car with the physics, driven by its model's normal-driving
@@ -850,7 +872,7 @@ the same region in the sim (`END.reg`), its roads and ground from files instead 
   (and motorway carriageways, roundabouts) are not offered the wrong way at a junction. A bridge goes straight from end
   to end over the ground (the ground is filled under it for now: bridges come with #391). The card shows the road's
   number and name (`DN1 · Piața Unirii`) and the attribution; the map's places are OSM's cities, towns and villages.
-- **Not yet**: the city as a city (buildings: #394), routes on it (the planner is region-gen.js's, to be attached to any
+- **Not yet**: routes on it (the planner is region-gen.js's, to be attached to any
   region's R), its motorway's bridges (#391), `createSim({ region: '@cluj' })` in the simulator module. The traffic of
   #392 reads the same R and takes `N` junctions as give-way by class, but it was not tried on Cluj yet.
 

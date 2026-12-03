@@ -47,9 +47,11 @@ See README.md for the layout. Notes:
   is `region-traffic-block.js`) `region-traffic.py`,
   a region in a race room (#393: the room's region, `MP.region`; the cars in the region's own metres, `mpHere`, `mpNear`; the code
   is `region-room-block.js`) `region-room.py`,
+  a region's distant view and its towns (#394: the far ground, its roads and woods, the fog further; the houses, `rvTile`;
+  the code is `region-view-block.js`) `region-view.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
-  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, replay-world, look-back, region, routes, region-traffic, region-room, diff engine.js: it
+  dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, replay-world, look-back, region, routes, region-traffic, region-room, region-view, diff engine.js: it
   must be identical; index.html differs only by the hand-added `body.mp` CSS).
 - New detailed cars: the download goes in `models/` (not in git), its recipe in
   `scripts/models/cars.mjs`, then `node scripts/models/build-car.mjs <key>` writes
@@ -161,6 +163,14 @@ See README.md for the layout. Notes:
   (no towns: code that reads `e.ends[k].town` must allow for none), classes `motorway` and `ramp` beside `main` and
   `local`, `e.oneway`. North is −z there (the projection), so the minimap is drawn north up (`mapB.s < 0`). The files
   keep OpenStreetMap's and Copernicus's attribution, and the card shows it while driving there: keep both.
+- A region's distant view and towns (#394, `region-view.py` + `region-view-block.js`): everything there is drawn in the
+  region's own coordinates less the world's origin (`rvPlace`, at every `endShift`), outside the world's square only
+  (`rvMatOf` discards what is inside it: the world has the real ground there). The far ground's heights are the region's
+  broad hills (`rvH`: `endTerrain`'s sum without its two finest ripples, or `R.terrain`): change `endTerrain`, change it. The
+  houses come from `rvTile` (a tile's from its roads alone: keep it free of the order tiles are built in and of the car)
+  and are solid (`rvHouseItems` from `endScenery`, which builds the world's tiles first, `rvWorldTiles`, in the module too):
+  a change to where houses go is a change of what a drive meets. The fog in a region is the weather's times 3 and 8
+  (`rvFrame`, each HUD frame): code that sets the fog (the editor, a weather) is overruled there while a region is on.
 - Traffic on a region (#392, `region-traffic.py` + `region-traffic-block.js`): a region's traffic car has a route (`T.rt.pts`,
   `{ e, i, dir }` of the region's fine points; `T.g` its place along it in metres; `T.rt.jx` the junctions on it) and, in the
   world, a way of its own (`T.way`, botPath's shape with `limK` and `laneE`, which `aiLimits` and `aiLane` read before the

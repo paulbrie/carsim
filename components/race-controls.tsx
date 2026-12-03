@@ -6,12 +6,12 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import {
   ColorPicker, ColorPickerArea, ColorPickerAreaThumb, ColorPickerSlider, ColorPickerSliderThumb, ColorPickerSwatches, ColorPickerSwatchItem,
 } from '@ui-sdk/react/color-picker';
-import { Shuffle } from 'lucide-react';
+import { MapPinned, Shuffle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { GROUNDS, PAINTS, VEHICLES, WEATHERS } from '@/lib/race/shared.mjs';
+import { GROUNDS, PAINTS, REGION_PLACES, VEHICLES, WEATHERS } from '@/lib/race/shared.mjs';
 import type { NetStatus } from '@/lib/client/net';
 import type { MapSummary } from '@/lib/maps/store.mjs';
 import { TrackOutline } from '@/components/track-outline';
@@ -60,6 +60,8 @@ export function TrackPicker({ value, maps, onChange, disabled, compact }: { valu
 /** a region's seed (#393), as the sim makes them, and a typed one read (null: not a seed) */
 export const newRegionSeed = () => Math.floor(Math.random() * 36 ** 5).toString(36).padStart(5, '0');
 export const regionSeedOf = (s: string) => { const v = s.trim().toLowerCase(); return /^[a-z0-9]{1,12}$/.test(v) ? v : null; };
+/** a room's region as people say it: a real place's name ('@cluj': Cluj-Napoca), or "Region <seed>" */
+export const regionName = (seed: string) => seed.startsWith('@') ? REGION_PLACES.find(p => '@' + p.key === seed)?.name ?? seed.slice(1) : `Region ${seed}`;
 
 /** Where a room drives (#393): one of the tracks, or a region of roads driven together. */
 export function WorldControl({ value, onChange, disabled }: { value: 'track' | 'region'; onChange: (v: 'track' | 'region') => void; disabled?: boolean }) {
@@ -72,17 +74,30 @@ export function WorldControl({ value, onChange, disabled }: { value: 'track' | '
   );
 }
 
-/** A region's seed: typed (Enter, or leaving the field, sets it) or another one at random. The same seed is the same region. */
+/**
+ * Which region: an invented one from a seed, typed (Enter, or leaving the field, sets it) or another at random (the
+ * same seed is the same region), or a real place ('@' and its key: REGION_PLACES).
+ */
 export function RegionSeed({ value, onChange, disabled, id }: { value: string; onChange: (seed: string) => void; disabled?: boolean; id?: string }) {
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
-  const commit = () => { const s = regionSeedOf(text); if (s && s !== value) onChange(s); else setText(value); };
+  const place = value.startsWith('@'), shown = place ? '' : value;
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const commit = () => { const s = regionSeedOf(text); if (s && s !== value) onChange(s); else setText(shown); };
   return (
-    <div className="flex items-center gap-2">
-      <Input id={id} value={text} disabled={disabled} maxLength={12} spellCheck={false} autoComplete="off" aria-label="The region's seed"
-        className="num h-9 w-36 tracking-widest lowercase" onChange={e => setText(e.target.value)} onBlur={commit}
-        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
-      <Button type="button" variant="outline" size="lg" disabled={disabled} onClick={() => onChange(newRegionSeed())} title="Another region, from a new seed"><Shuffle /> Another</Button>
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <Input id={id} value={text} disabled={disabled} maxLength={12} spellCheck={false} autoComplete="off" aria-label="The region's seed" placeholder={place ? 'a seed' : undefined}
+          className="num h-9 w-36 tracking-widest lowercase placeholder:tracking-normal" onChange={e => setText(e.target.value)} onBlur={commit}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
+        <Button type="button" variant="outline" size="lg" disabled={disabled} onClick={() => onChange(newRegionSeed())} title="An invented region, from a new seed"><Shuffle /> Another</Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted-foreground">or a real place</span>
+        {REGION_PLACES.map(p => (
+          <Button key={p.key} type="button" size="sm" variant={value === '@' + p.key ? 'default' : 'outline'} aria-pressed={value === '@' + p.key} disabled={disabled} title={p.blurb}
+            onClick={() => { if (value !== '@' + p.key) onChange('@' + p.key); }}><MapPinned /> {p.name}</Button>
+        ))}
+      </div>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSubject } from 'subjecto/react';
 import { toast } from 'sonner';
-import { Brain, Check, ChevronLeft, Crown, Flag, Link2, LogOut, MapPinned, MessageSquare, PanelLeftClose, PanelLeftOpen, Timer, Trophy, WifiOff } from 'lucide-react';
+import { Brain, Check, ChevronLeft, Crown, Flag, Link2, LogOut, Map as MapIcon, MapPinned, MessageSquare, PanelLeftClose, PanelLeftOpen, Timer, Trophy, WifiOff, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -15,7 +15,7 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { DriverAvatar } from '@/components/user-menu';
 import { SimFrame, type SimHandle } from '@/components/sim-frame';
 import { PHASE_LABEL } from '@/components/lobby';
-import { GroundControl, LapsControl, TrackPicker, WeatherControl, PaintPicker, RegionSeed, StatusBadge, VehiclePicker, WorldControl, fmtTime, groundName, newRegionSeed, paintOf, vehicleName } from '@/components/race-controls';
+import { GroundControl, LapsControl, TrackPicker, WeatherControl, PaintPicker, RegionSeed, StatusBadge, VehiclePicker, WorldControl, fmtTime, groundName, newRegionSeed, paintOf, regionName, vehicleName } from '@/components/race-controls';
 import { BrandMark } from '@/components/brand';
 import { ChatBox, ChatOverlay, useUnread, type ChatBoxHandle } from '@/components/chat';
 import { cn } from '@/lib/utils';
@@ -25,6 +25,12 @@ import { useMaps, useRoomCourse } from '@/lib/client/maps';
 import { GHOST_MODES, ghostMode$, pickGhost, setGhostMode, type GhostMode } from '@/lib/client/ghost';
 import { connect, joinRoom, leaveRoom, leaveRoomSoon, me$, onError, reclaim, records$, room$, send, standings$, status$ } from '@/lib/client/net';
 import type { PlayerView, Records, RoomView, Standing } from '@/lib/race/types';
+
+/** where a room's best times are (the hub's #at): its map and ground, or its region's route (#393) */
+const recordsAt = (room: RoomView) => room.region
+  ? { map: room.route ? `region:${room.region}|${room.route.a}|${room.route.b}` : `region:${room.region}`, ground: 'road' }
+  : { map: room.map.id, ground: room.ground };
+const km = (m: number) => `${(m / 1000).toFixed(m < 10_000 ? 2 : 1)} km`;
 
 export function RaceRoom({ roomId }: { roomId: string; user: { name: string; image: string | null } }) {
   const router = useRouter();
@@ -161,7 +167,7 @@ export function RaceRoom({ roomId }: { roomId: string; user: { name: string; ima
               <SegmentedControlIndicator className="seg-indicator" />
               <SegmentedControlItem value="race" className="seg-item flex-1 text-center">Race</SegmentedControlItem>
               <SegmentedControlItem value="car" className="seg-item flex-1 text-center">Your car</SegmentedControlItem>
-              <SegmentedControlItem value="laps" className="seg-item flex-1 text-center">Best laps</SegmentedControlItem>
+              <SegmentedControlItem value="laps" className="seg-item flex-1 text-center">{room.region ? 'Times' : 'Best laps'}</SegmentedControlItem>
               <SegmentedControlItem value="chat" className="seg-item flex-1 text-center" aria-label={unread ? `Chat, ${unread} new` : 'Chat'}>
                 Chat{unread > 0 && <span className="num ml-1 rounded-full bg-primary px-1.5 text-[0.7rem] text-primary-foreground">{unread}</span>}
               </SegmentedControlItem>
@@ -190,8 +196,25 @@ export function RaceRoom({ roomId }: { roomId: string; user: { name: string; ima
                       <div className="space-y-2.5">
                         <RegionSeed value={room.region} disabled={!isHost || phase !== 'lobby'} onChange={seed => send({ t: 'settings', region: seed })} />
                         <p className="text-xs text-pretty text-muted-foreground">
-                          100 × 100 km of roads and towns, built in every driver’s sim from this seed: the same seed is the same region. Everyone drives it together and sees the others on the road and on the map (− and = zoom it).
+                          {room.region.startsWith('@')
+                            ? `${regionName(room.region)} and its surroundings, 100 × 100 km of its real roads.`
+                            : '100 × 100 km of roads and towns, built in every driver’s sim from this seed: the same seed is the same region.'} Everyone drives it together and sees the others on the road and on the map (− and = zoom it).
                         </p>
+                        {/* the route the room races, from A to B: the host's, picked on the region's map in the sim */}
+                        <div className="space-y-2 rounded-xl border border-white/8 bg-white/3 p-3">
+                          <h3 className="eyebrow text-muted-foreground">The route to race</h3>
+                          {room.route ? (
+                            <p className="text-sm font-medium text-pretty">{room.route.from} <span aria-hidden className="text-muted-foreground">→</span><span className="sr-only">to</span> {room.route.to} <span className="num font-normal text-muted-foreground">· {km(room.route.len)}</span></p>
+                          ) : (
+                            <p className="text-sm text-pretty text-muted-foreground">{isHost ? 'None yet: everyone drives where they like. To race, pick A and B on the map, then Race it.' : 'None yet: everyone drives where they like. The host picks one to race.'}</p>
+                          )}
+                          {isHost && phase === 'lobby' && (
+                            <div className="flex flex-wrap gap-2">
+                              <Button size="sm" variant="outline" onClick={() => sim.current?.routeMap()}><MapIcon /> {room.route ? 'Another route' : 'Pick on the map'}</Button>
+                              {room.route && <Button size="sm" variant="ghost" onClick={() => send({ t: 'settings', route: null })}><X /> No route</Button>}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     ) : (<>
                     <TrackPicker compact value={room.map} maps={maps.length ? maps : []} disabled={!isHost || phase !== 'lobby'} onChange={id => send({ t: 'settings', map: id })} />
@@ -277,13 +300,14 @@ function Players({ room, meId, onGoto }: { room: RoomView; meId: string; onGoto?
             </span>
             {!p.connected ? <Badge variant="outline" className="gap-1 text-muted-foreground"><WifiOff className="size-3" /> away</Badge>
               : p.spectator ? <Badge variant="outline">watching</Badge>
-                : room.region ? (p.id !== meId && onGoto && (
-                  <Button size="sm" variant="outline" title={`Put your car on the road behind ${p.name}`} onClick={() => onGoto(p.id)}><MapPinned /> Go to</Button>
-                ))
-                : room.phase === 'lobby' && (p.id === room.hostId ? <Badge variant="outline">host</Badge>
+                : room.phase === 'lobby' && (!room.region || !!room.route) && (p.id === room.hostId ? <Badge variant="outline">host</Badge>
                   : p.ready ? <Badge className="gap-1 bg-emerald-500/20 text-emerald-300"><Check className="size-3" /> ready</Badge> : <Badge variant="secondary">not ready</Badge>)}
             {(room.phase === 'racing' || room.phase === 'countdown') && !p.spectator && (
-              p.finish != null ? <Badge className="gap-1"><Flag className="size-3" /> {fmtTime(p.finish)}</Badge> : p.dnf ? <Badge variant="destructive">out</Badge> : <Badge variant="secondary">lap {Math.max(1, p.lap)}/{room.laps}</Badge>
+              p.finish != null ? <Badge className="gap-1"><Flag className="size-3" /> {fmtTime(p.finish)}</Badge> : p.dnf ? <Badge variant="destructive">out</Badge> : !room.region && <Badge variant="secondary">lap {Math.max(1, p.lap)}/{room.laps}</Badge>
+            )}
+            {/* on a region, outside races: onto the road behind this driver (#393) */}
+            {room.region && p.id !== meId && p.connected && !p.spectator && onGoto && (room.phase === 'lobby' || room.phase === 'results') && (
+              <Button size="sm" variant="outline" aria-label={`Go to ${p.name}`} title={`Put your car on the road behind ${p.name}`} onClick={() => onGoto(p.id)}><MapPinned />{!room.route && ' Go to'}</Button>
             )}
           </li>
         ))}
@@ -297,14 +321,15 @@ function Players({ room, meId, onGoto }: { room: RoomView; meId: string; onGoto?
 function BestLaps({ room, meId, vehicle }: { room: RoomView; meId: string; vehicle?: string }) {
   const [records] = useSubject(records$);
   const [which, setWhich] = useState<'car' | 'all'>('car');
-  if (room.region) return (
+  if (room.region && !room.route) return (
     <section aria-labelledby="best-laps" className="space-y-3">
-      <h2 id="best-laps" className="eyebrow text-muted-foreground">Best laps</h2>
-      <p className="text-sm text-pretty text-muted-foreground">A region has no laps. The tracks keep theirs: the host can put the room back on one (Race, Track).</p>
+      <h2 id="best-laps" className="eyebrow text-muted-foreground">Best times</h2>
+      <p className="text-sm text-pretty text-muted-foreground">A region has no laps: its best times are a route’s, from A to B. The host picks the room’s route (Race, The route to race).</p>
     </section>
   );
   const forCar = which === 'car' && !!vehicle;
-  const here = records && records.map === room.map.id && records.ground === room.ground ? records : null;
+  const at = recordsAt(room), route = room.region ? room.route : null;
+  const here = records && records.map === at.map && records.ground === at.ground ? records : null;
   const ranked = (here?.list ?? []).filter(e => !forCar || e.vehicle === vehicle);
   const shown = ranked.slice(0, 10).map((e, i) => ({ e, pos: i + 1 }));
   const myPos = ranked.findIndex(e => e.id === meId);
@@ -312,7 +337,7 @@ function BestLaps({ room, meId, vehicle }: { room: RoomView; meId: string; vehic
   const lead = ranked[0]?.time;
   return (
     <section aria-labelledby="best-laps" className="space-y-3">
-      <h2 id="best-laps" className="eyebrow text-muted-foreground">Best laps <span className="tracking-normal normal-case">· {room.map.name}, {groundName(room.ground)}</span></h2>
+      <h2 id="best-laps" className="eyebrow text-muted-foreground">{route ? 'Best times' : 'Best laps'} <span className="tracking-normal normal-case">· {route ? `${route.from} → ${route.to}` : `${room.map.name}, ${groundName(room.ground)}`}</span></h2>
       {vehicle && (
         <SegmentedControl aria-label="Best laps with" className="seg" value={forCar ? 'car' : 'all'} onValueChange={v => v && setWhich(v as 'car' | 'all')}>
           <SegmentedControlIndicator className="seg-indicator" />
@@ -321,7 +346,9 @@ function BestLaps({ room, meId, vehicle }: { room: RoomView; meId: string; vehic
         </SegmentedControl>
       )}
       {!here ? <p className="text-sm text-muted-foreground">Loading…</p> : !shown.length ? (
-        <p className="text-sm text-muted-foreground">No lap yet{forCar ? ` with the ${vehicleName(vehicle!)}` : ''}. A lap counts when it passes every gate, in a race or driving around.</p>
+        <p className="text-sm text-pretty text-muted-foreground">{route
+          ? `No time yet${forCar ? ` with the ${vehicleName(vehicle!)}` : ''}. A run counts from A to B outside races: the sim’s card, opened, has Drive the room’s route. No R on the way, and stay on the roads.`
+          : `No lap yet${forCar ? ` with the ${vehicleName(vehicle!)}` : ''}. A lap counts when it passes every gate, in a race or driving around.`}</p>
       ) : (
         <ol className="space-y-1.5">
           {shown.map(({ e, pos }) => (
@@ -352,13 +379,19 @@ function BestLaps({ room, meId, vehicle }: { room: RoomView; meId: string; vehic
           ))}
         </ol>
       )}
-      <GhostControl records={here} meId={meId} vehicle={vehicle} />
+      <GhostControl records={here} meId={meId} vehicle={vehicle} run={!!route} />
     </section>
   );
 }
 
 // The ghost car (#310): a see-through car on the chosen best lap's path, setting off when our lap starts.
-function GhostControl({ records, meId, vehicle }: { records: Records | null; meId: string; vehicle?: string }) {
+// On a region's route (#393) the choices are the route's best times.
+const RUN_GHOST: Partial<Record<GhostMode, { name: string; blurb: string }>> = {
+  track: { name: 'Route record', blurb: 'The fastest time on this route, with any car' },
+  car: { name: 'Car record', blurb: 'The fastest time with your car' },
+  mine: { name: 'My best', blurb: 'Your own best time with your car' },
+};
+function GhostControl({ records, meId, vehicle, run }: { records: Records | null; meId: string; vehicle?: string; run?: boolean }) {
   const [mode] = useSubject(ghostMode$);
   const g = pickGhost(records, mode, meId, vehicle);
   return (
@@ -366,12 +399,12 @@ function GhostControl({ records, meId, vehicle }: { records: Records | null; meI
       <h3 id="ghost-car" className="text-xs font-medium text-muted-foreground">Ghost car</h3>
       <SegmentedControl aria-labelledby="ghost-car" className="seg" value={mode} onValueChange={v => v && setGhostMode(v as GhostMode)}>
         <SegmentedControlIndicator className="seg-indicator" />
-        {GHOST_MODES.map(m => <SegmentedControlItem key={m.key} value={m.key} className="seg-item" title={m.blurb}>{m.name}</SegmentedControlItem>)}
+        {GHOST_MODES.map(m => <SegmentedControlItem key={m.key} value={m.key} className="seg-item" title={(run && RUN_GHOST[m.key]?.blurb) || m.blurb}>{(run && RUN_GHOST[m.key]?.name) || m.name}</SegmentedControlItem>)}
       </SegmentedControl>
       {mode !== 'off' && (
         <p className="text-xs text-muted-foreground">
-          {g ? <>Racing {g.id === meId ? 'your' : g.net ? `the network ${g.name}’s (by ${g.net.creator})` : `${g.name}’s`} {fmtTime(g.time)} in the {vehicleName(g.vehicle)}: it sets off when your lap starts.</>
-            : 'No lap to race yet: a best lap set from now on brings its ghost.'}
+          {g ? <>Racing {g.id === meId ? 'your' : g.net ? `the network ${g.name}’s (by ${g.net.creator})` : `${g.name}’s`} {fmtTime(g.time)} in the {vehicleName(g.vehicle)}: it sets off when your {run ? 'run' : 'lap'} starts.</>
+            : run ? 'No run to race yet: a best time set from now on brings its ghost (runs under nine minutes).' : 'No lap to race yet: a best lap set from now on brings its ghost.'}
         </p>
       )}
     </div>
@@ -379,8 +412,8 @@ function GhostControl({ records, meId, vehicle }: { records: Records | null; meI
 }
 
 function RoomActions({ room, mine, isHost }: { room: RoomView; mine?: PlayerView; isHost: boolean }) {
-  // a region (#393): driven together, no race on it yet
-  if (room.phase === 'lobby' && room.region) return <p className="text-center text-sm text-pretty text-muted-foreground">Driving region <span className="num">{room.region}</span> together. Races here come with routes; a track has them now.</p>;
+  // a region (#393): driven together; a race is from A to B of the room's route, once the host has picked one
+  if (room.phase === 'lobby' && room.region && !room.route) return <p className="text-center text-sm text-pretty text-muted-foreground">Driving {regionName(room.region).replace(/^Region/, 'region')} together. {isHost ? 'Pick a route (Race, above) to start a race from A to B.' : 'The host picks a route to race from A to B.'}</p>;
   if (room.phase === 'lobby') {
     if (isHost) {
       const waiting = room.players.filter(p => p.id !== room.hostId && !p.ready);
@@ -430,7 +463,7 @@ function StandingsPanel({ room, meId }: { room: RoomView; meId: string }) {
             <span className="w-5 text-right tabular-nums opacity-80">{s.pos}</span>
             <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: paintOf(s.vehicle, s.paint) }} />
             <span className="min-w-0 flex-1 truncate">{s.name}</span>
-            <span className="font-mono text-xs tabular-nums opacity-85">{gapText(s, room.laps)}</span>
+            <span className="font-mono text-xs tabular-nums opacity-85">{gapText(s, room.laps, !!room.region)}</span>
           </li>
         ))}
       </ol>
@@ -441,10 +474,10 @@ function StandingsPanel({ room, meId }: { room: RoomView; meId: string }) {
   );
 }
 
-function gapText(s: Standing, laps: number) {
+function gapText(s: Standing, laps: number, route = false) {
   if (s.dnf) return s.left ? 'left' : 'out';
   if (s.total != null) return s.pos === 1 ? fmtTime(s.total) : `+${(s.gap ?? 0).toFixed(1)} s`;
-  if (s.pos === 1 || s.gap == null) return `lap ${Math.max(1, Math.min(laps, s.lap))}/${laps}`;
+  if (s.pos === 1 || s.gap == null) return route ? `${(s.prog / 1000).toFixed(1)} km` : `lap ${Math.max(1, Math.min(laps, s.lap))}/${laps}`;   // (a route's leader: how far it is)
   return `+${s.gap} m`;
 }
 
@@ -464,7 +497,7 @@ function Results({ room, meId, isHost, onLeave }: { room: RoomView; meId: string
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Trophy className="size-5 text-amber-400" /> Results</DialogTitle>
           <DialogDescription>
-            {myPos ? `You finished P${myPos} of ${room.results!.length}.` : 'The race is over.'} {LIMITS.missedGatePenalty} s added for each gate missed.
+            {myPos ? `You finished P${myPos} of ${room.results!.length}.` : 'The race is over.'} {room.region ? (room.route ? `${room.route.from} → ${room.route.to}.` : '') : `${LIMITS.missedGatePenalty} s added for each gate missed.`}
           </DialogDescription>
         </DialogHeader>
         <Table>
@@ -473,7 +506,7 @@ function Results({ room, meId, isHost, onLeave }: { room: RoomView; meId: string
               <TableHead className="w-10">Pos</TableHead>
               <TableHead>Driver</TableHead>
               <TableHead className="text-right">Time</TableHead>
-              <TableHead className="hidden text-right sm:table-cell">Best lap</TableHead>
+              {!room.region && <TableHead className="hidden text-right sm:table-cell">Best lap</TableHead>}
               <TableHead className="text-right">Gap</TableHead>
             </TableRow>
           </TableHeader>
@@ -494,7 +527,7 @@ function Results({ room, meId, isHost, onLeave }: { room: RoomView; meId: string
                   {r.dnf ? <span className="text-muted-foreground">{r.left ? 'left' : 'DNF'}</span> : fmtTime(r.total)}
                   {!r.dnf && r.missed > 0 && <div className="text-xs text-amber-300">+{r.missed * LIMITS.missedGatePenalty} s penalty</div>}
                 </TableCell>
-                <TableCell className="hidden text-right font-mono tabular-nums sm:table-cell">{fmtTime(best(r.id))}</TableCell>
+                {!room.region && <TableCell className="hidden text-right font-mono tabular-nums sm:table-cell">{fmtTime(best(r.id))}</TableCell>}
                 <TableCell className="text-right font-mono tabular-nums text-muted-foreground">{r.pos === 1 || r.dnf || r.gap == null ? '' : `+${r.gap.toFixed(3)}`}</TableCell>
               </TableRow>
             ))}

@@ -265,6 +265,8 @@ function setupLive(now) {
   }
 }
 
+// the region's map (F, #390) is over the whole sim, its panel where a room's own is: a drawer, to the room's page (#393)
+const mapOpen = () => { const el = $('regMapView'); return !!el && el.style.display !== 'none'; };
 function setupToggle(on = !su.open) {
   if (on === su.open || (on && !setupCan())) return;
   if (!su.el) setupBuild();
@@ -277,6 +279,7 @@ if (ROOM) addEventListener('message', e => {
   if (e.data?.t === 'mute') { window.__sim.sound?.set(); sync(); }             // (M pressed in the room's own panel, #343)
   if (e.data?.t !== 'drawers' || !e.data.close) return;
   setupToggle(false); if (labOpen()) $('aiBtn')?.click();
+  if (mapOpen()) window.__sim.region?.route?.close();                 // (#393: the region's map, under the room's panel too)
 });
 addEventListener('keydown', e => {
   if (e.code === 'Escape' && su.open) { setupToggle(false); return; }
@@ -334,7 +337,7 @@ function sync() {
   su.editing = editing;
   if (su.open && (labOpen() || !setupCan())) setupToggle(false);                 // (the lab opened over it; a replay, the editor)
   else if (su.open) setupSync();
-  if (ROOM && su.told !== (su.open || labOpen())) parent.postMessage({ t: 'drawer', open: su.told = su.open || labOpen() }, location.origin);
+  if (ROOM && su.told !== (su.open || labOpen() || mapOpen())) parent.postMessage({ t: 'drawer', open: su.told = su.open || labOpen() || mapOpen() }, location.origin);
   if (home) home.hidden = labOpen() || su.open || menuOpen();                    // the drawers run down that side
 }
 sync();

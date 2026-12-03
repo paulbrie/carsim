@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SiteNav } from '@/components/site-nav';
-import { GroundControl, LapsControl, RegionSeed, StatusBadge, TrackPicker, WeatherControl, WorldControl, groundName, newRegionSeed } from '@/components/race-controls';
+import { GroundControl, LapsControl, RegionSeed, StatusBadge, TrackPicker, WeatherControl, WorldControl, groundName, newRegionSeed, regionName } from '@/components/race-controls';
 import { cn } from '@/lib/utils';
 import { useMaps } from '@/lib/client/maps';
 import { connect, me$, onError, regions$, room$, rooms$, send, setWantedRoom, status$ } from '@/lib/client/net';
@@ -90,7 +90,7 @@ export function Lobby({ user }: { user: { name: string; image: string | null; ad
               <div className={field}>
                 <Label htmlFor="region-seed">Region</Label>
                 <RegionSeed id="region-seed" value={seed} onChange={setSeed} />
-                <p className="text-sm text-pretty text-muted-foreground">100 × 100 km of roads and towns from this seed, the same for everyone in the room: you drive it together.</p>
+                <p className="text-sm text-pretty text-muted-foreground">{seed.startsWith('@') ? `${regionName(seed)} and its surroundings, 100 × 100 km of its real roads` : '100 × 100 km of roads and towns from this seed'}, the same for everyone in the room: you drive it together, and race from A to B on a route you pick on its map.</p>
               </div>
             ) : (<>
             <div className={field}>
@@ -145,7 +145,7 @@ export function Lobby({ user }: { user: { name: string; image: string | null; ad
                           <h3 className="truncate font-semibold">{r.name}</h3>
                           <span className="num shrink-0 text-xs tracking-widest text-muted-foreground">{r.id}</span>
                         </div>
-                        <p className="mt-1 truncate text-sm text-muted-foreground">{r.region ? `Region ${r.region} · driving together` : `${r.map} · ${groundName(r.ground)} · ${r.laps} ${r.laps === 1 ? 'lap' : 'laps'}`} · hosted by {r.host}</p>
+                        <p className="mt-1 truncate text-sm text-muted-foreground">{r.region ? `${regionName(r.region)} · ${r.route ? `${r.route.from} → ${r.route.to}` : 'driving together'}` : `${r.map} · ${groundName(r.ground)} · ${r.laps} ${r.laps === 1 ? 'lap' : 'laps'}`} · hosted by {r.host}</p>
                       </div>
                       <div className="text-right">
                         <p className="num text-sm font-medium">{r.players}/{r.max}</p>

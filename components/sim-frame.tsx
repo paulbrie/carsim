@@ -12,7 +12,7 @@ import { VEHICLES } from '@/lib/race/shared.mjs';
 import type { RoomView } from '@/lib/race/types';
 import type { SimCourse } from '@/lib/client/maps';
 
-export interface SimHandle { focus(): void; closeDrawers(): void; mute(): void; cover(left: number): void; goto(id: string): void }
+export interface SimHandle { focus(): void; closeDrawers(): void; mute(): void; cover(left: number): void; goto(id: string): void; routeMap(): void }
 
 // onChatKey: Enter in the sim, to write in the chat (#325)
 // onDrawer: one of the sim's drawers (the car's setup, the lab) opened down its left side, or the last one closed (#332)
@@ -48,6 +48,8 @@ export const SimFrame = forwardRef<SimHandle, { room: RoomView; meId: string; co
     cover(left: number) { if (Math.round(left) !== cover.current) { cover.current = Math.round(left); post({ t: 'cover', left: cover.current }); } },
     // onto the road behind another driver, in the room's region (#393)
     goto(id: string) { post({ t: 'goto', id }); frame.current?.focus(); post({ t: 'focus' }); },
+    // the region's map, to pick a route (the sim's F)
+    routeMap() { frame.current?.focus(); post({ t: 'focus' }); post({ t: 'routeMap' }); },
   }), [post]);
 
   // from the sim
@@ -61,7 +63,9 @@ export const SimFrame = forwardRef<SimHandle, { room: RoomView; meId: string; co
         send({ t: 'repair' });                         // our car starts as built (the server may remember it dented, from before a reload)
         post({ t: 'hits', all: damageLog() });          // and the others' as they are
       }
-      else if (m.t === 's' || m.t === 'lap' || m.t === 'finish' || m.t === 'hit' || m.t === 'repair') send(m);
+      else if (m.t === 's' || m.t === 'lap' || m.t === 'run' || m.t === 'finish' || m.t === 'hit' || m.t === 'repair') send(m);
+      // the host picked the room's route on the region's map (#393: Race it): the hub takes it from the host alone
+      else if (m.t === 'route') send({ t: 'settings', route: { a: m.a, b: m.b, from: m.from, to: m.to, len: m.len } });
       else if (m.t === 'chatKey') onChatKey?.();
       else if (m.t === 'drawer') onDrawer?.(m.open === true);
     };
@@ -84,7 +88,7 @@ export const SimFrame = forwardRef<SimHandle, { room: RoomView; meId: string; co
     post({ t: 'cover', left: cover.current });
     post({ t: 'roster', players: room.players.map(p => ({ id: p.id, name: p.name, vehicle: p.vehicle, paint: p.paint, col: paintOf(p.vehicle, p.paint), spectator: p.spectator })) });
     // the room's world: a region (the sim builds it from the seed), or its map on the room's ground (#393)
-    post({ t: 'region', seed: room.region ?? null });
+    post({ t: 'region', seed: room.region ?? null, route: room.route ? { a: room.route.a, b: room.route.b } : null, host: room.hostId === meId });
     if (!room.region) post({ t: 'ground', ground: room.ground });
     post({ t: 'weather', weather: room.weather ?? 'clear' });
     if (mine && (room.phase === 'lobby' || room.phase === 'results')) post({ t: 'car', vehicle: mine.vehicle, paint: mine.paint });

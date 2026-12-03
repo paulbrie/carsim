@@ -8,14 +8,17 @@
           hit {id, h} · repair {id} · hits {all: {id: [h, …]}} (the others' damage: every hit so far, then each new one)
           records {map, v, ground, list} (the best laps on the room's map and ground, #304)
           ghost {key, course, ground, vehicle, name, time, trace} (a best lap's path to race against; key null: none, #310)
-          region {seed} (the room is on a region, built from the seed; null: on its map) · goto {id} (onto the road behind
-          another driver): #393, scripts/patches/region-room.py
+          region {seed, route, host} (the room is on a region, built from the seed; null: on its map; route {a, b}: the
+          one it races, host: we are the room's) · goto {id} (onto the road behind another driver) · routeMap (open the
+          region's map): #393, scripts/patches/region-room.py
      out: ready · s {p, q, v, st, sp, prog, lap, sk, ts} (20 Hz; sk: the four wheels' skid marks, 4 bits each, #306; ts: when, on
           this page's clock, ms: the others draw us on it, #345; on a region also rg, its seed, and p in the region's own
           metres, #393)
           lap {lap, time, valid, splits, trace?} (every lap, raced or not: the server keeps the best valid ones; trace: the
           path of a lap better than our best, for its ghost) · finish {time, missed}
           hit {h} (our car struck: carHit's record, see bodyHit) · repair (our car as built again)
+          route {a, b, from, to, len} (the host made a route the room's) · run {time, valid, trace?} (the room's route driven
+          from A to B outside races: a best time, its path): #393
    The course is the room's map: the page sets window.__simCourse = {key, course} before it loads
    this iframe (course null: the default figure-8), and sends a new one with course.
    With ?edit=1 (the super admin's map editor, app/maps/[id]) the page opens on the course editor,

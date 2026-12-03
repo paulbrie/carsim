@@ -422,7 +422,7 @@ test('a network\'s lap driven at 2× or 4× (the lab\'s Drive it sped up) counts
   assert.deepEqual(list().map(e => [e.id, e.time]), [['tnn:local:u1', 58.5]]);
 });
 
-test('a room on a region: its seed to everyone, the cars\' states of that world alone passed on, no laps and no race there (#393)', () => {
+test('a room on a region: its seed to everyone, the cars\' states of that world alone passed on, no laps, no race without a route (#393)', () => {
   const { hub, connect, advance } = setup();
   const a = connect('a', 'Ann'), b = connect('b', 'Bob');
   a.message({ t: 'create', name: 'Out' });
@@ -453,7 +453,7 @@ test('a room on a region: its seed to everyone, the cars\' states of that world 
   a.message({ t: 'lap', lap: 1, time: 30, valid: true });
   assert.equal(hub.records.list(a.last('room').room.map.id, 'earth').length, 0);
   a.message({ t: 'start', force: true });
-  assert.equal(a.last('error').code, 'no-race'); assert.equal(a.last('room').room.phase, 'lobby');
+  assert.equal(a.last('error').code, 'no-route'); assert.equal(a.last('room').room.phase, 'lobby');   // (a race there needs a route)
   // another region, then the map again
   a.message({ t: 'settings', region: 'k9' });
   assert.equal(b.last('room').room.region, 'k9');
@@ -472,4 +472,98 @@ test('a room opened on a region (#393)', () => {
   const c = connect('c', 'Cy');
   c.message({ t: 'create', name: 'Far', region: 'road1' });
   assert.equal(c.last('room').room.region, 'road1');
+});
+
+test('a region\'s route: the host\'s, raced from A to B by the metres along it, its best times kept as records of their own with a run\'s path (#393)', async () => {
+  const { hub, connect, advance, now } = setup();
+  const a = connect('a', 'Ann'), b = connect('b', 'Bob');
+  a.message({ t: 'create', name: 'Out', region: 'abc12' });
+  const id = a.last('room').room.id;
+  b.message({ t: 'join', room: id });
+  const route = { a: 'T12', b: 'm40@1234', from: 'Haga', to: 'Haga – Groatad, km 1.2', len: 40000 };
+  b.message({ t: 'settings', route });                                // not the host
+  assert.equal(a.last('room').room.route, null);
+  for (const bad of [{ a: 'T12', b: 'T12' }, { a: 'x', b: 'T1' }, { a: 'T12' }, 'T1>T2', { a: 'T12', b: '../etc@1' }]) {
+    a.message({ t: 'settings', route: bad });
+    assert.equal(a.last('room').room.route, null, JSON.stringify(bad));
+  }
+  a.message({ t: 'settings', route: { ...route, from: 'Haga\n<b>', len: 1e9, extra: 1 } });
+  assert.deepEqual(b.last('room').room.route, { a: 'T12', b: 'm40@1234', from: 'Haga <b>', to: 'Haga – Groatad, km 1.2', len: 400000 });
+  a.message({ t: 'settings', route });
+  assert.deepEqual(b.last('room').room.route, route);
+  hub.tick();
+  assert.deepEqual(hub.roomList()[0].route, { from: 'Haga', to: 'Haga – Groatad, km 1.2', len: 40000 });
+  // its best times: none yet, on a "map" of their own
+  const key = 'region:abc12|T12|m40@1234';
+  assert.deepEqual([b.last('records').map, b.last('records').v, b.last('records').ground, b.last('records').list.length], [key, 0, 'road', 0]);
+  // a run from A to B outside races: a best time, with its path (a sample every 0.2 s)
+  const trace = n => Buffer.alloc(n * 16).toString('base64');
+  advance(200_000);
+  b.message({ t: 'run', time: 180.3, valid: true, trace: trace(902) });
+  assert.deepEqual(a.last('records').list.map(e => [e.id, e.time, e.ghost]), [['b', 180.3, true]]);
+  assert.equal(hub.records.list(key, 'road').length, 1);
+  advance(200_000);
+  b.message({ t: 'run', time: 170, valid: true, trace: trace(1701) });   // a lap's path (every 0.1 s) is not a run's: kept without
+  assert.deepEqual(a.last('records').list.map(e => [e.time, e.ghost]), [[170, false]]);
+  advance(30_000);
+  b.message({ t: 'run', time: 60, valid: true });                      // quicker than the time since the last: no
+  assert.equal(a.last('records').list[0].time, 170);
+  advance(200_000);
+  a.message({ t: 'run', time: 150.25, valid: true, trace: trace(752) });
+  a.message({ t: 'lap', lap: 1, time: 20, valid: true });              // no laps on a region
+  assert.deepEqual(b.last('records').list.map(e => [e.id, e.time]), [['a', 150.25], ['b', 170]]);
+  // the ghost: the best time's path, asked for
+  b.message({ t: 'ghost', id: 'a', vehicle: a.last('room').room.players[0].vehicle });
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual([b.last('ghost').map, b.last('ghost').v, b.last('ghost').ground, b.last('ghost').time, b.last('ghost').trace], [key, 0, 'road', 150.25, trace(752)]);
+  // a race: the grid, the standings by the metres, the finish; a run is no record while it is on
+  b.message({ t: 'ready', ready: true });
+  a.message({ t: 'start' });
+  assert.equal(a.last('room').room.phase, 'countdown');
+  advance(LIMITS.countdownMs);
+  assert.equal(b.last('room').room.phase, 'racing');
+  const st = (x, prog) => ({ t: 's', p: [x, 2, 3], q: [0, 0, 0, 1], v: 20, st: 0, sp: 4, prog, lap: 0, rg: 'abc12' });
+  a.message(st(1, 3000)); b.message(st(2, 3400));
+  for (let i = 0; i < 5; i++) advance(LIMITS.tickMs);
+  assert.deepEqual(a.last('standings').standings.map(s => [s.id, s.prog, s.gap]), [['b', 3400, null], ['a', 3000, 400]]);
+  advance(25 * 60_000);                                                // longer than a track's race may last: a 40 km route's may
+  assert.equal(a.last('room').room.phase, 'racing');
+  b.message({ t: 'run', time: 100, valid: true });
+  assert.equal(hub.records.list(key, 'road')[0].time, 150.25);
+  const t0 = (now() - (LIMITS.countdownMs + 5 * LIMITS.tickMs + 25 * 60_000)) ;
+  b.message({ t: 'finish', time: (now() - t0 - LIMITS.countdownMs) / 1000, missed: 0 });
+  a.message({ t: 'finish', time: (now() - t0 - LIMITS.countdownMs) / 1000 + 2, missed: 0 });
+  assert.equal(a.last('room').room.phase, 'results');
+  assert.deepEqual(a.last('room').room.results.map(r => r.id), ['b', 'a']);
+  // another route: other best times; another region, or the track: no route
+  a.message({ t: 'again' });
+  a.message({ t: 'settings', route: { a: 'T3', b: 'T4', from: 'X', to: 'Y', len: 5000 } });
+  assert.deepEqual([b.last('records').map, b.last('records').list.length], ['region:abc12|T3|T4', 0]);
+  a.message({ t: 'settings', route: null });
+  assert.equal(b.last('room').room.route, null);
+  assert.deepEqual([b.last('records').map, b.last('records').list.length], ['region:abc12', 0]);
+  a.message({ t: 'settings', route });
+  a.message({ t: 'settings', region: 'k9' });
+  assert.deepEqual([b.last('room').room.region, b.last('room').room.route], ['k9', null]);
+  a.message({ t: 'settings', region: 'abc12', route });                // (both at once)
+  assert.deepEqual(b.last('room').room.route, route);
+  a.message({ t: 'settings', region: '@cluj' });                       // a real place, by its name
+  assert.deepEqual([b.last('room').room.region, b.last('room').room.route], ['@cluj', null]);
+  a.message({ t: 'settings', route: { a: 'T3', b: 'mw_12-a@400', from: 'X', to: 'Y', len: 9000 } });
+  assert.equal(b.last('records').map, 'region:@cluj|T3|mw_12-a@400');
+  a.message({ t: 'settings', region: '@Cluj!' });                      // not one: the track
+  assert.equal(b.last('room').room.region, null);
+  a.message({ t: 'settings', region: 'abc12', route });
+  a.message({ t: 'settings', region: null });
+  assert.equal(b.last('room').room.route, null);
+  a.message({ t: 'settings', route });                                 // no route on a track
+  assert.equal(b.last('room').room.route, null);
+  assert.equal(b.last('records').map, a.last('room').room.map.id);
+});
+
+test('the real places a room\'s region can be are the sim\'s (#393)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { REGION_PLACES } = await import('../lib/race/shared.mjs');
+  const m = /const REG_PLACES = (\[.*?\]);/s.exec(readFileSync(new URL('../scripts/patches/region-block.js', import.meta.url), 'utf8'));
+  assert.deepEqual(REGION_PLACES.map(p => [p.key, p.name]), new Function(`return ${m[1]}`)().map(p => [p.name, p.title]));
 });

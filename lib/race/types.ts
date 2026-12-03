@@ -14,8 +14,8 @@ export interface ChatMute { id: string; name: string; until: number; by: string 
 
 export interface RoomSummary {
   id: string; name: string; host: string; players: number; max: number; phase: Phase; ground: string; laps: number; map: string;
-  /** a room on a region (#393): its seed (absent from a server older than regions) */
-  region?: string | null;
+  /** a room on a region (#393): its seed (absent from a server older than regions); route: the one it races, if any */
+  region?: string | null; route?: { from: string; to: string; len: number } | null;
 }
 
 /** a room's map: v changes with every save of it (lib/maps/store.mjs) */
@@ -33,10 +33,14 @@ export interface Standing {
   finish: number | null; missed: number; total: number | null; dnf: boolean; left: boolean; gap: number | null; gapUnit: 's' | 'm' | null;
 }
 
+export interface RoomRoute { a: string; b: string; from: string; to: string; len: number }
+
 export interface RoomView {
   id: string; name: string; hostId: string; ground: string; weather: string; laps: number; map: MapRef; phase: Phase; race: number;
   /** on a region instead of the map (#393): its seed, which every sim builds it from; null: on the map; absent: a server older than regions */
   region?: string | null;
+  /** the region's route the room races, from A to B (#393): the points' keys (the sim plans the route from them), their names, its metres */
+  route?: RoomRoute | null;
   startsIn: number | null; elapsed: number | null; finishWindowLeft: number | null;
   players: PlayerView[]; standings: Standing[] | null; results: Standing[] | null;
 }

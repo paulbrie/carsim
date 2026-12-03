@@ -45,8 +45,8 @@ See README.md for the layout. Notes:
   `route-block.js`, the planner `R.route` in region-gen.js) `routes.py`,
   traffic on a region's roads (#392: each car's route, `T.rt`, and way, `T.way`; the rules at junctions, `rgtCtl`, `rgtHold`; the code
   is `region-traffic-block.js`) `region-traffic.py`,
-  a region in a race room (#393: the room's region, `MP.region`; the cars in the region's own metres, `mpHere`, `mpNear`; the code
-  is `region-room-block.js`) `region-room.py`,
+  a region in a race room (#393: the room's region, `MP.region`; the cars in the region's own metres, `mpHere`, `mpNear`; races on
+  the room's route, `MP.plan`, `mpRegGrid`, its best times and their ghost; the code is `region-room-block.js`) `region-room.py`,
   a region's distant view and its towns (#394: the far ground, its roads and woods, the fog further; the houses, `rvTile`;
   the code is `region-view-block.js`) `region-view.py`,
   last in the chain
@@ -121,6 +121,19 @@ See README.md for the layout. Notes:
   endless road and a region of one's own are not the room's, nor the region's traffic (`rgtReset`: each sim's cars are
   its own; traffic for a room would have to be the room's). A server started before regions sends no `regions` in its
   `hello` and no `region` in a room: the pages offer no region then (`regions$`, `room.region !== undefined`).
+  Races there are on the room's route (`room.route`: `a`, `b` as `R.pointKey` writes them, checked by `cleanRoute`; the
+  sim's `MP.route` and `MP.plan`, planned again whenever the region is built: `mpPlan`). **Every sim must plan the same
+  legs from the two keys**: a change to `R.route` that depends on anything but the region and A and B (the tiles built,
+  the car) breaks the races. The grid is `mpRegGrid` (what `mpGrid` does on a region: called again by `mpPlan` when the
+  region or the route came after the race's start), the race's clock the route's (`REG.rt.t0` set to green in
+  `mpRegFrame`), the progress `mpRegProg` (the planned length less what is left of the route as re-planned), the finish
+  `rtArrive`'s first line (`mpRegFinish`: no record). What may move the car or change its route asks `mpRaceLock()`
+  first (`rtOpen`, `rtLeave`, `rtRestart`, `mpGoto`): a new such thing must too. A route's best times are records on the
+  "map" `region:<seed>|<A>|<B>` (the hub's `#at(r)`: anything that reads a room's records goes through it, not
+  `r.map.id`; pages: `recordsAt`), sent as `run` by `mpRegRun` only for a run that counts and is the room's route. Their
+  paths are not a lap's: a sample every 0.2 s (`RG.dt`, the hub's `ROUTE_TRACE_DT`: change both), x, y, z as steps from
+  the sample before (the first from A's place: `mpRegTrace`, read back by `mpRegGhostFrame`), because a region's metres
+  don't fit a lap trace's int16s; the leaderboard lists maps only, so these records don't show there.
 - Routes in a region (#390, `routes.py` + `route-block.js`): a route is `REG.route` ({ A, B, key, legs, L, cum, turns }:
   legs are a road's metre points from `a` to `b` its way, `dir`), its run `REG.rt`. The stretch's points carry their leg
   (`REG.pk`, `REG.cur.k`: -1 off the route), so **a new way of making `TRACK` in a region must keep `rtWalks` first** or

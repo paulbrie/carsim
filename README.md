@@ -781,9 +781,28 @@ then networks trained on routes they have never seen, motorways with their bridg
     skid marks and smoke, and can be pushed as on a track. Further away they are on the minimap (at its edge when
     beyond it) and in the opened card, nearest first with the distance.
   - **Go to** beside a driver in the room's panel puts our car on the road 12 m behind them (the world built there).
-  - No laps, no best laps and no races on a region yet (the races, from A to B on a route, are the next step); the
-    room's own routes, **F**, are each driver's. The endless road and a region of one's own are not offered there: the
-    region is the room's. Nor is the region's traffic: each sim's cars would be its own, seen by nobody else.
+  - **The route to race**: the host opens the region's map (**F**, or the panel's **Pick on the map**), picks A and B
+    and presses **Race it**: that route is the room's (`room.route`: the two points' keys, their names, its length; each
+    sim plans it, and `R.route` gives the same legs everywhere). The panel names it; **No route** takes it away. Any
+    driver may still plan and drive routes of their own (**Drive it**): those are theirs alone.
+  - **A race** (the host's Start, once there is a route): the grid is at A, two columns, each row 9 m ahead of the one
+    before, the host first (a one-lane road: one behind the other); held till green; then the route driven as routes
+    are (the stretch, the next turn, a new way from wherever a car left it). The standings go by the metres raced (the
+    route's length less what is left to B, so a detour counts for what it costs), the finish is B, the time from
+    green. No laps: the panel's standings show the leader's kilometres, the results the times. During a race the map,
+    **T**, Leave it and Go to are off. A race may last as long as the route takes at 30 km/h (three hours at most).
+  - **The route's best times** are the room's, kept on the server like a track's best laps (records on the "map"
+    `region:<seed>|<A>|<B>`, per car and driver): a run from A to B driven in the room outside races (the opened
+    card's **Drive the room's route**, or Drive it on the same A and B), that counts as a route's record does (one
+    driver, no **R**, under 5 s off the roads). A race's time is not one: the grid is ahead of A. The panel's **Best
+    times** lists them; the sim's card shows the room's best with our car.
+  - **The ghost** (Best times, Ghost car) is the chosen best time's run, drawn in the region where it was at each
+    moment since our own run started (in a race: since green). A run's path is kept every 0.2 s for up to 9 min 20 s
+    (a longer run is a best time without a ghost).
+  - **A real place**: the room's region can be Cluj-Napoca (the panel's button under the seed; `room.region` is then
+    `@cluj`: `REGION_PLACES` in `lib/race/shared.mjs`, the sim's `REG_PLACES`), the same data for every sim.
+  - The endless road and a region of one's own are not offered in a room on a region: the region is the room's. Nor is
+    the region's traffic: each sim's cars would be its own, seen by nobody else (not yet: traffic that is the room's).
 - **Networks trained on routes** (`scripts/routes/train.mjs`, on the simulator module, several sims in worker threads): a
   try is a piece of a random route of one region (two towns 2 to 6 km apart) through one of its turns, 600 m either side,
   driven by `sim.routeRun`; the score is the metres got along it (all of them, and a metre for every second left when at

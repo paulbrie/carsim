@@ -39,7 +39,7 @@ rep("${bend}${town}`;", "${bend}${town}${rtHint()}`;")
 rep("  c.fillStyle = 'rgba(255,140,80,.85)';\n  for (const t of R.towns) {", "  rtMapDraw(c, s);                                                     // (#390)\n  c.fillStyle = 'rgba(255,140,80,.85)';\n  for (const t of R.towns) {")
 rep("    road: c ? { id: c.e.id,", "    route: rtState(), road: c ? { id: c.e.id,")
 # F: the region's map
-rep("  if (END.reg && (e.code === 'Minus' || e.code === 'Equal')) {", "  if (END.reg && e.code === 'KeyF') { rtOpen(); return; }            // (#390)\n  if (END.reg && (e.code === 'Minus' || e.code === 'Equal')) {")
+rep("  if (END.reg && (e.code === 'Minus' || e.code === 'Equal')) {", "  if (END.reg && e.code === 'KeyF') { rtOpen(); e.rtOpened = true; return; }   // (#390)\n  if (END.reg && (e.code === 'Minus' || e.code === 'Equal')) {")
 rep("Drive anywhere (- and = zoom the map).'", "Drive anywhere, or from A to B: F opens its map to plan a route (- and = zoom the minimap).'")
 
 # the simulator module has region-gen.js inside it (__REGION_GEN: lib/sim-module/build.mjs), the page imports it

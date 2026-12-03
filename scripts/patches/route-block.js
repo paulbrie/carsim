@@ -222,7 +222,7 @@ function rtBuild() {
   });
   // keys: Esc closes, F too; nothing else reaches the sim while it is open
   addEventListener('keydown', e => {
-    if (!rtIsOpen()) return;
+    if (!rtIsOpen() || e.rtOpened) return;                               // (rtOpened: this very key opened it)
     e.stopImmediatePropagation();
     if (e.code === 'Escape' || e.code === 'KeyF') { e.preventDefault(); rtClose(); }
     else if (e.code === 'Enter' && RT.plan) { e.preventDefault(); rtClose(); rtDrive(RT.plan); }
@@ -250,7 +250,7 @@ function rtClick(px, py) {
   let p = null, bt = 12 * devicePixelRatio;
   for (const t of R.towns) { const [x, y] = rtXY(t.x, t.z), d = Math.hypot(x - px, y - py) - Math.min(t.radius * V.s, 14 * devicePixelRatio); if (d < bt) { bt = d; p = { town: t.id }; } }
   if (!p) {
-    const maxD = 14 * devicePixelRatio / V.s, nr = wide > RT_LOCAL ? R.nearestMain(wx, wz, maxD) : R.nearest(wx, wz, maxD);
+    const maxD = 14 * devicePixelRatio / V.s, nr = wide > RT_LOCAL && R.nearestMain ? R.nearestMain(wx, wz, maxD) : R.nearest(wx, wz, maxD);
     if (nr) p = { e: nr.e.id, s: Math.round(nr.i * R.fine(nr.e).ds) };
   }
   if (!p) return;

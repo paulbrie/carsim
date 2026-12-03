@@ -127,7 +127,11 @@ See README.md for the layout. Notes:
   has been (a test plans one in two regions with different tiles built). A route's record key is the region's seed and
   `R.pointKey` of A and B: a re-plan (the car left the route) changes its legs, never its key. region-gen.js is built into
   the simulator module (`moduleAsValue` in `lib/sim-module/build.mjs`: `__REGION_GEN`, which `regLoad` takes first): keep it
-  plain top-level declarations with no imports, or the module's build throws.
+  plain top-level declarations with no imports, or the module's build throws. The planner is `addRoutes(R)` (exported,
+  called by createRegion): it reads only what every region's R has (`edges`, `fine`, `edgesIn`, `branches`, `e.nodes`, the
+  junctions through `junctionsAt` or `junctions`, `towns` if any), so a real place's R (region-data.js) gets routes by
+  calling it; keep it so. The trainer (`scripts/routes/train.mjs`) drives through `sim.routeRun`: a change to what
+  routeRun counts (arrival, the clock, giving up) is a change of its scores and exams.
 - A region's motorway (#391, README: A region): edges are classes (`ROADS`: motorway, main, local, ramp) and may be
   one-way (`oneway`: a carriageway, a ramp): **anything that walks the roads goes through `R.branches(e, i, dir, back)`
   or skips the wrong way itself** (`back`: the way behind the car, which follows them backwards: `regWalk`'s). A

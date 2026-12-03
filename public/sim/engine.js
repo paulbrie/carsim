@@ -1758,7 +1758,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyX') { if (VEH.aids) { car.aids = !car.aids; flash(`Traction control and ABS ${car.aids ? 'on' : 'off'}`, '#fff', 1.6); } else flash('This car has no driver aids', '#fff', 1.5); }
   if (e.code === 'KeyR' || (e.code === 'Enter' && car.wrecked)) { if (car.wrecked) repairCar(); respawn(); }
   if (e.code === 'KeyT') restartRun();
-  if (END.reg && e.code === 'KeyF') { rtOpen(); return; }            // (#390)
+  if (END.reg && e.code === 'KeyF') { rtOpen(); e.rtOpened = true; return; }   // (#390)
   if (END.reg && (e.code === 'Minus' || e.code === 'Equal')) { regZoom(e.code === 'Minus' ? 1 : -1); return; }   // (#388)
   if (e.code === 'KeyG') { if (END.on) { flash('The endless road is a road: pick a track for another ground', '#ffd88a', 2); return; } setSurface(ROAD ? 'earth' : 'road'); flash(`Ground: ${groundName()}`, '#fff', 1.5); }
   if (e.code === 'KeyC') nextCam();
@@ -7443,7 +7443,7 @@ function rtBuild() {
   });
   // keys: Esc closes, F too; nothing else reaches the sim while it is open
   addEventListener('keydown', e => {
-    if (!rtIsOpen()) return;
+    if (!rtIsOpen() || e.rtOpened) return;                               // (rtOpened: this very key opened it)
     e.stopImmediatePropagation();
     if (e.code === 'Escape' || e.code === 'KeyF') { e.preventDefault(); rtClose(); }
     else if (e.code === 'Enter' && RT.plan) { e.preventDefault(); rtClose(); rtDrive(RT.plan); }
@@ -7471,7 +7471,7 @@ function rtClick(px, py) {
   let p = null, bt = 12 * devicePixelRatio;
   for (const t of R.towns) { const [x, y] = rtXY(t.x, t.z), d = Math.hypot(x - px, y - py) - Math.min(t.radius * V.s, 14 * devicePixelRatio); if (d < bt) { bt = d; p = { town: t.id }; } }
   if (!p) {
-    const maxD = 14 * devicePixelRatio / V.s, nr = wide > RT_LOCAL ? R.nearestMain(wx, wz, maxD) : R.nearest(wx, wz, maxD);
+    const maxD = 14 * devicePixelRatio / V.s, nr = wide > RT_LOCAL && R.nearestMain ? R.nearestMain(wx, wz, maxD) : R.nearest(wx, wz, maxD);
     if (nr) p = { e: nr.e.id, s: Math.round(nr.i * R.fine(nr.e).ds) };
   }
   if (!p) return;

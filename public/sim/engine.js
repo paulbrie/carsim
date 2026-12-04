@@ -7023,7 +7023,7 @@ function regHud0() {
     <div style="font-size:11px;opacity:.8;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${mpEsc(regRoadName(c?.e))}">${END.off > 12 ? 'off the road' : mpEsc(regRoadName(c?.e))}</div>${REG.R.real ? `<div style="font-size:10px;opacity:.55" title="${mpEsc(REG.R.attribution)}">© OpenStreetMap contributors · Copernicus DEM</div>` : ''}${who}${!more ? '' : `
     <div class="row" style="font-size:12px;margin-top:4px"><span>${t > 1 ? Math.round(m / t * 3.6) : 0} km/h average</span><span>${REG.R.km} × ${REG.R.km} km</span></div>
     <div class="row" style="font-size:12px${R?.fast > 0.5 ? ';color:#ffb27a' : ''}"><span>over the limit ${R ? R.fast.toFixed(1) : '0.0'} s</span><span>map: − / =</span></div>
-    ${MP.region ? mpRegRows() : rgtRow()}<div class="row" style="margin-top:6px">${MP.region ? '' : '<button type="button" data-reg="new" title="Another region">New region</button>'}<button type="button" data-reg="restart" title="Back to the start (T)">Restart</button></div>`}`;
+    ${MP.region ? mpRegRows() : rgtRow()}<div class="row" style="margin-top:6px"><button type="button" data-reg="restart" title="Back to the start (T)">Restart</button></div>`}`;
   rtCard(more);                                                        // (#390)
   mpRegCard(more);                                                     // (#393: the room's route)
   document.getElementById('nav').style.top = (timerEl.offsetHeight + 24) + 'px';
@@ -7071,16 +7071,10 @@ function regMap0() {
 }
 if (!AI_WK) timerEl.addEventListener('pointerdown', e => {
   const b = e.target.closest('[data-reg]'); if (!b || !END.reg || e.button) return;
-  e.preventDefault(); b.blur(); if (b.dataset.reg === 'new') regStart(endNewSeed()); else restartRun();
+  e.preventDefault(); b.blur(); restartRun();
 });
-// the menu's card for it, after the endless road's
+// the menu's cards for the real places, after the endless road's (#408: no card for an invented region)
 function regCard(grid) {
-  const gen = END.reg && !REG.R?.real, b = document.createElement('button'); b.type = 'button'; b.className = 'trk' + (gen ? ' on' : ''); b.disabled = !!TRK.busy || REG.busy;
-  const last = trkGet('carsim.region')?.seed, lastGen = last && last[0] !== '@' ? last : null;
-  b.innerHTML = `<svg viewBox="0 0 120 72" aria-hidden="true"><path d="M8 62L34 40L62 50L92 20L114 30M34 40L40 10M62 50L70 66M92 20L76 8" class="bed"/><path d="M8 62L34 40L62 50L92 20L114 30M34 40L40 10M62 50L70 66M92 20L76 8" class="ln"/><circle cx="34" cy="40" r="4" class="st"/><circle cx="92" cy="20" r="4" class="st"/></svg><b>Region</b><small>${gen ? `region ${mpEsc(REG.seed)} · click: a new one` : lastGen ? `region ${mpEsc(lastGen)} · 100 × 100 km` : '100 × 100 km of roads and towns'}</small>`;
-  b.title = 'A region of 100 × 100 km: towns, the main roads between them, local roads, their junctions. Drive anywhere, or from A to B: F opens its map to plan a route (- and = zoom the minimap).';
-  b.addEventListener('click', () => { b.blur(); regStart(END.reg && !REG.R?.real ? endNewSeed() : lastGen || endNewSeed()); });
-  grid.append(b);
   for (const p of REG_PLACES) {                                        // (#395: real places)
     const on = END.reg && REG.seed === '@' + p.name, c = document.createElement('button'); c.type = 'button'; c.className = 'trk' + (on ? ' on' : ''); c.disabled = !!TRK.busy || REG.busy;
     c.innerHTML = `<svg viewBox="0 0 120 72" aria-hidden="true"><path d="M6 44C30 40 44 30 60 34S92 46 114 30M60 34L58 8M60 34L66 66M30 41L22 64" class="bed"/><path d="M6 44C30 40 44 30 60 34S92 46 114 30M60 34L58 8M60 34L66 66M30 41L22 64" class="ln"/><circle cx="60" cy="34" r="4.5" class="st"/></svg><b>${mpEsc(p.title)}</b><small>its real roads and hills · 100 × 100 km</small>`;

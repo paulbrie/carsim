@@ -693,9 +693,9 @@ seeing it) and the others' cars and the room's ghost aren't drawn.
 
 ## A region (#388)
 
-A road network 100 km on a side to drive anywhere in. An invented one (from a seed) is a race room's (**Track | Region**
-below), the simulator module's (`createSim({ region })`) and the tests'; since #408 the start menu has no card for it, only
-the real places' (Cluj-Napoca, below; `scripts/patches/noregion.py`). The first of the steps towards networks of roads (ticket #388: routes from A to B with their records next,
+A road network 100 km on a side to drive anywhere in. Since #408 the pages offer none: the start menu has no card for an
+invented one (only the real places', Cluj-Napoca, below; `scripts/patches/noregion.py`), and a race room opens on a track
+(below). It is still the simulator module's (`createSim({ region })`) and the tests'. The first of the steps towards networks of roads (ticket #388: routes from A to B with their records next,
 then networks trained on routes they have never seen, motorways with their bridges, traffic, a real place: Cluj-Napoca).
 
 - **From a seed** (`public/sim/region-gen.js`, the same in the browser and in node; `test/region-gen.test.mjs`):
@@ -772,8 +772,8 @@ then networks trained on routes they have never seen, motorways with their bridg
   - A network's feelers (`rays`) read the distance to the stretch, so at a junction they see the route's road only, and
     end at the edge of the road the car is on (a local road's 3.5 m, `aiHalfW`).
 - **In a race room** (#393, `scripts/patches/region-room.py`, `region-room-block.js`): a room is on a track or on a
-  region. The host switches in the room's panel (**Track | Region**, with the seed: typed, or **Another**), or opens the
-  room on one from the lobby; the hub keeps only the seed (`room.region`) and every sim builds the region from it.
+  region. Since #408 neither the lobby nor the room's panel puts a room on a region (the hub still takes `region` in
+  `create` and `settings`); a room already on one shows the panel's **Track | Region**, to take it back to a track. The hub keeps only the seed (`room.region`) and every sim builds the region from it.
   - Each driver starts at the region's start, 9 m ahead of the one before. Their cars go to the room in the region's own
     metres (the 400 m world moves with each car, so its coordinates mean nothing to the others), marked with the seed:
     the hub passes on only the states of the room's world (a sim still on the track, or on the region of before, is not

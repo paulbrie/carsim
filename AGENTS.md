@@ -49,8 +49,8 @@ See README.md for the layout. Notes:
   the room's route, `MP.plan`, `mpRegGrid`, its best times and their ghost; the code is `region-room-block.js`) `region-room.py`,
   a region's distant view and its towns (#394: the far ground, its roads and woods, the fog further; the houses, `rvTile`;
   the code is `region-view-block.js`) `region-view.py`,
-  no invented region in the start menu (#408: no Region card, no New region; the real places' cards stay; rooms, the module
-  and the tests still take a seed) `noregion.py`,
+  no invented region in the start menu (#408: no Region card, no New region; the real places' cards stay; the lobby and a
+  room's panel no longer put a room on a region either; the module and the tests still take a seed) `noregion.py`,
   last in the chain
   (check: extract the original `index.html` to a scratch
   dir, run mp-hooks, track-shape, gates, cameras, maps, road-level, damage, freelook, glass, weather, cars, even, bridges, grade, skids, grounds, autopilot, pause, circuits, contacts, bridge, lab-stops, tires, ui, live, tracks, setup, net-laps, preview, keep, follow, sound, watch, net-save, hud, sees, smoke, cards, nosand, nobuggy, scenery, wheel, road-ahead, endless, look-marks, traffic, replay-world, look-back, region, routes, region-traffic, region-room, region-view, noregion, diff engine.js: it

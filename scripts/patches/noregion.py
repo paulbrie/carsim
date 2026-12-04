@@ -1,6 +1,7 @@
 # No Region in the start menu (#408): the menu's card for an invented region (from a seed) is gone, and so is the region
-# card's New region; the real places (Cluj-Napoca) stay in the menu. Invented regions themselves stay: a race room on a
-# region (#393, the room's seed), the simulator module (createSim({ region })), the tests and the route trainer use them.
+# card's New region; the real places (Cluj-Napoca) stay in the menu. The lobby and a room's panel no longer put a room on a
+# region either (components/). Invented regions themselves stay: the simulator module (createSim({ region })), the tests
+# and the route trainer use them, and the sim still builds a room's region (#393) if the hub sends one.
 # Applies to public/sim/engine.js after the other patches (last in the chain):
 #   python3 scripts/patches/noregion.py <dir with engine.js>
 import sys, os

@@ -8,10 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SiteNav } from '@/components/site-nav';
-import { GroundControl, LapsControl, RegionSeed, StatusBadge, TrackPicker, WeatherControl, WorldControl, groundName, newRegionSeed, regionName } from '@/components/race-controls';
+import { GroundControl, LapsControl, StatusBadge, TrackPicker, WeatherControl, groundName, regionName } from '@/components/race-controls';
 import { cn } from '@/lib/utils';
 import { useMaps } from '@/lib/client/maps';
-import { connect, me$, onError, regions$, room$, rooms$, send, setWantedRoom, status$ } from '@/lib/client/net';
+import { connect, me$, onError, room$, rooms$, send, setWantedRoom, status$ } from '@/lib/client/net';
 import { ChatBox } from '@/components/chat';
 import type { Phase } from '@/lib/race/types';
 
@@ -28,11 +28,6 @@ export function Lobby({ user }: { user: { name: string; image: string | null; ad
   const [weather, setWeather] = useState('clear');
   const [laps, setLaps] = useState(3);
   const [map, setMap] = useState('figure-8');
-  // a room on a region instead of a track (#393), if the race server has them
-  const [regions] = useSubject(regions$);
-  const [world, setWorld] = useState<'track' | 'region'>('track');
-  const [seed, setSeed] = useState(newRegionSeed);
-  const onRegion = regions && world === 'region';
   const maps = useMaps();
   const [code, setCode] = useState('');
   const creating = useRef(false);
@@ -47,7 +42,8 @@ export function Lobby({ user }: { user: { name: string; image: string | null; ad
   const create = (e: React.FormEvent) => {
     e.preventDefault();
     creating.current = true;
-    if (!send({ t: 'create', name: name.trim() || `${user.name}'s race`, ground, weather, laps, map, ...(onRegion ? { region: seed } : {}) })) { creating.current = false; toast.error('Not connected to the race server yet.'); }
+    // a room opens on a track (#408: no region to pick here)
+    if (!send({ t: 'create', name: name.trim() || `${user.name}'s race`, ground, weather, laps, map })) { creating.current = false; toast.error('Not connected to the race server yet.'); }
   };
   const join = (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,14 +81,6 @@ export function Lobby({ user }: { user: { name: string; image: string | null; ad
               <h2 id="new-race" className="heading text-xl">Start a race</h2>
               <p className="mt-1 text-sm text-muted-foreground">You host: you pick the track and start when everyone is ready. All of it can still change in the room.</p>
             </div>
-            {regions && <div className={field}><Label>Where</Label><div><WorldControl value={world} onChange={setWorld} /></div></div>}
-            {onRegion ? (
-              <div className={field}>
-                <Label htmlFor="region-seed">Region</Label>
-                <RegionSeed id="region-seed" value={seed} onChange={setSeed} />
-                <p className="text-sm text-pretty text-muted-foreground">{seed.startsWith('@') ? `${regionName(seed)} and its surroundings, 100 × 100 km of its real roads` : '100 × 100 km of roads and towns from this seed'}, the same for everyone in the room: you drive it together, and race from A to B on a route you pick on its map.</p>
-              </div>
-            ) : (<>
             <div className={field}>
               <Label>Track</Label>
               <TrackPicker value={{ id: map, name: maps.find(m => m.id === map)?.name ?? 'Figure-8' }} maps={maps} onChange={setMap} />
@@ -101,7 +89,6 @@ export function Lobby({ user }: { user: { name: string; image: string | null; ad
               <div className={field}><Label id="ground-label">Ground</Label><div><GroundControl value={ground} onChange={setGround} /></div></div>
               <div className={field}><Label>Laps</Label><div><LapsControl value={laps} onChange={setLaps} /></div></div>
             </div>
-            </>)}
             <div className={field}><Label id="weather-label">Weather</Label><div><WeatherControl value={weather} onChange={setWeather} /></div></div>
             <div className={field}>
               <Label htmlFor="room-name">Room name <span className="font-normal text-muted-foreground">(optional)</span></Label>

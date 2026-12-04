@@ -187,8 +187,9 @@ export function RaceRoom({ roomId }: { roomId: string; user: { name: string; ima
                   <Separator />
                   <section className="space-y-4" aria-labelledby="race-settings">
                     <h2 id="race-settings" className="eyebrow text-muted-foreground">The race {isHost ? '' : <span className="tracking-normal normal-case">· set by the host</span>}</h2>
-                    {/* a track, or a region of roads driven together (#393; not offered by a server older than regions) */}
-                    {room.region !== undefined && (
+                    {/* a track, or a region of roads driven together (#393); since #408 a room isn't put on a region from
+                        here: the switch shows only on a room already on one, to take it back to a track */}
+                    {!!room.region && (
                       <WorldControl value={room.region ? 'region' : 'track'} disabled={!isHost || phase !== 'lobby'}
                         onChange={v => send({ t: 'settings', region: v === 'region' ? lastSeed.current ?? newRegionSeed() : null })} />
                     )}
